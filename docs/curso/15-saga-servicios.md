@@ -188,7 +188,7 @@ La pasarela con guion, [`ScriptedGateway`](../../tests/saga/src/lib.rs#L60-L128 
 - `DomainEvent` ganó `BookingPaid`, `RefundRequested` y `PaymentRefunded`, y `BookingCancelled` un `reason` opcional.
 - `BookingStore::confirm_payment` publica `BookingPaid`, y `cancel` delega en `cancel_in`.
 - `payments` dejó de ser el programa de práctica del capítulo 09, que pasa a [`examples/charge_queue.rs`](../../services/payments/examples/charge_queue.rs).
-- `bus` separa `connect_from_env`, `spawn_relay` y `spawn_consumer`.
+- `bus` separa `connect_optional`, `spawn_relay` y `spawn_consumer`.
 
 ## Pruébalo tú
 

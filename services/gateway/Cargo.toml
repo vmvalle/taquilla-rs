@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+taquilla-service.workspace = true
 taquilla-domain.workspace = true
 taquilla-proto.workspace = true
 anyhow.workspace = true

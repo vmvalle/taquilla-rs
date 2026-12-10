@@ -9,6 +9,7 @@ use futures_util::StreamExt;
 use sqlx::{PgConnection, PgPool};
 use thiserror::Error;
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument;
 
 use crate::bus::DLQ_PREFIX;
 use crate::event::{DomainEvent, Envelope};
@@ -189,61 +190,110 @@ pub async fn run<H: Handler>(
             },
             () = token.cancelled() => break,
         };
-        let delivered = message
-            .info()
-            .map_or(1, |info| u64::try_from(info.delivered).unwrap_or(1));
-
-        let result = match serde_json::from_slice::<Envelope<DomainEvent>>(&message.payload) {
-            Err(error) => Err(Failure::Unprocessable(format!(
-                "unreadable message: {error}"
-            ))),
-            Ok(envelope) => match process(pool, name, &envelope, handler).await {
-                Ok(outcome) => {
-                    tracing::debug!(consumer = name, event = %envelope.id, ?outcome, "event processed");
-                    Ok(())
-                }
-                Err(error) => Err(Failure::Retryable(error.to_string())),
+        let parsed = serde_json::from_slice::<Envelope<DomainEvent>>(&message.payload);
+        // Everything logged while this message is handled, here and in the
+        // handler, carries these fields: the correlation id of the original
+        // HTTP request travels inside the envelope and is restored here.
+        let (event_id, correlation_id) = parsed.as_ref().map_or_else(
+            |_| ("-".to_owned(), "-".to_owned()),
+            |envelope| {
+                let correlation_id = envelope.correlation_id.as_deref().unwrap_or("-");
+                (envelope.id.to_string(), correlation_id.to_owned())
             },
-        };
-
-        let verdict = match result {
-            Ok(()) => Verdict::Ack,
-            Err(Failure::Unprocessable(reason)) => Verdict::DeadLetter(reason),
-            Err(Failure::Retryable(reason)) => policy.verdict(&Err(reason), delivered),
-        };
-        let acked = match verdict {
-            Verdict::Ack => message.ack().await,
-            Verdict::Retry(delay) => message.ack_with(AckKind::Nak(Some(delay))).await,
-            Verdict::DeadLetter(reason) => {
-                tracing::error!(
-                    consumer = name,
-                    reason,
-                    "message sent to the dead-letter queue"
-                );
-                let mut headers = HeaderMap::new();
-                headers.insert("Taquilla-Dlq-Reason", reason.as_str());
-                headers.insert("Taquilla-Original-Subject", message.subject.as_str());
-                let dlq = format!("{DLQ_PREFIX}.{name}");
-                match js
-                    .publish_with_headers(dlq, headers, message.payload.clone())
-                    .await
-                {
-                    // `Term`: never deliver this message again.
-                    Ok(_) => message.ack_with(AckKind::Term).await,
-                    // The DLQ is not reachable: let it be redelivered.
-                    Err(error) => {
-                        tracing::error!(%error, "cannot publish to the dead-letter queue");
-                        continue;
-                    }
-                }
-            }
-        };
-        if let Err(error) = acked {
-            tracing::warn!(%error, consumer = name, "cannot acknowledge a message");
-        }
+        );
+        let span = tracing::info_span!(
+            "event",
+            consumer = name,
+            subject = %message.subject,
+            event_id,
+            correlation_id,
+        );
+        settle(js, &message, parsed, name, pool, handler, policy)
+            .instrument(span)
+            .await;
     }
     tracing::info!(consumer = name, "consumer stopped");
     Ok(())
+}
+
+/// Processes one message and answers `JetStream`: `ack`, `nak` or `term`.
+async fn settle<H: Handler>(
+    js: &jetstream::Context,
+    message: &jetstream::Message,
+    parsed: Result<Envelope<DomainEvent>, serde_json::Error>,
+    name: &str,
+    pool: &PgPool,
+    handler: &H,
+    policy: RetryPolicy,
+) {
+    let delivered = message
+        .info()
+        .map_or(1, |info| u64::try_from(info.delivered).unwrap_or(1));
+
+    let result = match parsed {
+        Err(error) => Err(Failure::Unprocessable(format!(
+            "unreadable message: {error}"
+        ))),
+        Ok(envelope) => match process(pool, name, &envelope, handler).await {
+            Ok(outcome) => {
+                tracing::info!(?outcome, "event processed");
+                count(name, outcome_label(outcome));
+                Ok(())
+            }
+            Err(error) => Err(Failure::Retryable(error.to_string())),
+        },
+    };
+
+    let verdict = match result {
+        Ok(()) => Verdict::Ack,
+        Err(Failure::Unprocessable(reason)) => Verdict::DeadLetter(reason),
+        Err(Failure::Retryable(reason)) => policy.verdict(&Err(reason), delivered),
+    };
+    let acked = match verdict {
+        Verdict::Ack => message.ack().await,
+        Verdict::Retry(delay) => {
+            tracing::warn!(delivered, ?delay, "event failed; it will be retried");
+            count(name, "retried");
+            message.ack_with(AckKind::Nak(Some(delay))).await
+        }
+        Verdict::DeadLetter(reason) => {
+            tracing::error!(reason, "message sent to the dead-letter queue");
+            count(name, "dead_lettered");
+            let mut headers = HeaderMap::new();
+            headers.insert("Taquilla-Dlq-Reason", reason.as_str());
+            headers.insert("Taquilla-Original-Subject", message.subject.as_str());
+            let dlq = format!("{DLQ_PREFIX}.{name}");
+            match js
+                .publish_with_headers(dlq, headers, message.payload.clone())
+                .await
+            {
+                // `Term`: never deliver this message again.
+                Ok(_) => message.ack_with(AckKind::Term).await,
+                // The DLQ is not reachable: let it be redelivered.
+                Err(error) => {
+                    tracing::error!(%error, "cannot publish to the dead-letter queue");
+                    return;
+                }
+            }
+        }
+    };
+    if let Err(error) = acked {
+        tracing::warn!(%error, "cannot acknowledge a message");
+    }
+}
+
+/// `taquilla_events_total{consumer, outcome}`: how many messages each
+/// consumer applied, skipped as duplicates, retried or dead-lettered.
+fn count(consumer: &str, outcome: &'static str) {
+    metrics::counter!("taquilla_events_total", "consumer" => consumer.to_owned(), "outcome" => outcome)
+        .increment(1);
+}
+
+const fn outcome_label(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Applied => "applied",
+        Outcome::Duplicate => "duplicate",
+    }
 }
 
 /// Why a message failed, which decides whether retrying makes sense.

@@ -1,5 +1,14 @@
-//! Start-up code shared by the services of chapter 15 onwards: the same
-//! few steps in every `main`, written once.
+//! What every Taquilla service shares, written once:
+//!
+//! - [`config`]: settings from environment variables, checked at start-up,
+//!   with secrets that never reach a log.
+//! - [`telemetry`]: structured logs (JSON in containers) and, optionally,
+//!   traces exported to an OpenTelemetry collector.
+//! - [`prometheus`]: metrics in the Prometheus format and the HTTP
+//!   middleware that measures every route.
+//! - [`admin`]: `/health`, `/ready` and `/metrics`.
+//! - [`probe`]: the `--health` flag that container health checks run.
+//! - [`connect_postgres`] and [`shutdown_signal`].
 
 use std::time::Duration;
 
@@ -7,18 +16,18 @@ use anyhow::Context;
 use sqlx::PgPool;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::PgPoolOptions;
-use tracing_subscriber::EnvFilter;
+
+pub mod admin;
+pub mod config;
+pub mod probe;
+pub mod prometheus;
+pub mod telemetry;
+
+pub use config::Secret;
 
 /// Every migration of `migrations/`, for the services that do not embed
 /// them already.
 pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
-
-/// Logs to the console, filtered by `RUST_LOG` (default `info`).
-pub fn init_tracing() {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
-}
 
 /// The value of a required environment variable.
 ///

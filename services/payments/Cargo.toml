@@ -12,6 +12,7 @@ taquilla-domain = { workspace = true, features = ["system-clock"] }
 taquilla-events.workspace = true
 taquilla-service.workspace = true
 anyhow.workspace = true
+serde.workspace = true
 chrono.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true

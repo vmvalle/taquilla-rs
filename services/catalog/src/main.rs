@@ -7,21 +7,49 @@
 //! DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-catalog
 //! # plus NATS_URL=nats://localhost:4222 to relay the outbox to the bus
 //! CATALOG_ADDR=127.0.0.1:8080 CATALOG_SEED=data/seed.json cargo run -p taquilla-catalog
+//! LOG_FORMAT=json cargo run -p taquilla-catalog  # one JSON object per log line
+//! cargo run -p taquilla-catalog -- --health     # exit code 0 if /ready answers 200
 //! ```
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use axum::middleware;
+use serde::Deserialize;
 use sqlx::postgres::PgPoolOptions;
 use taquilla_catalog::repository::MIGRATOR;
 use taquilla_catalog::{AppState, CatalogRepository, MemoryRepository, PgRepository, app};
 use taquilla_domain::catalog::Catalog;
 use taquilla_domain::clock::{Clock, SystemClock};
 use taquilla_events::bus;
+use taquilla_service::admin::{self, Checks};
+use taquilla_service::{Secret, config, probe, prometheus, shutdown_signal, telemetry};
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
-use tracing_subscriber::EnvFilter;
+
+/// Settings, from environment variables of the same name in capitals.
+#[derive(Debug, Deserialize)]
+struct Config {
+    /// Where to listen (`CATALOG_ADDR`).
+    #[serde(default = "default_addr")]
+    catalog_addr: String,
+    /// The JSON catalog that seeds an empty database (`CATALOG_SEED`).
+    #[serde(default = "default_seed")]
+    catalog_seed: String,
+    /// PostgreSQL; without it the catalog lives in memory.
+    database_url: Option<Secret>,
+    /// NATS; without it the events wait in the outbox.
+    nats_url: Option<String>,
+}
+
+fn default_addr() -> String {
+    "0.0.0.0:3000".into()
+}
+
+fn default_seed() -> String {
+    "data/seed.json".into()
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -29,32 +57,35 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", taquilla_domain::version());
         return Ok(());
     }
-
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
-
-    let addr = std::env::var("CATALOG_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".into());
-    let seed = std::env::var("CATALOG_SEED").unwrap_or_else(|_| "data/seed.json".into());
+    let config: Config = config::from_env()?;
+    probe::exit_if_health_check(&config.catalog_addr).await;
+    let telemetry = telemetry::init("catalog")?;
+    let metrics = prometheus::install()?;
+    tracing::info!(?config, "catalog starting");
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
     // Two concrete types, so two calls to the generic `serve`: each branch
     // compiles its own copy of the router.
-    if let Ok(url) = std::env::var("DATABASE_URL") {
-        let pool = connect(&url).await?;
+    let result = if let Some(url) = &config.database_url {
+        let pool = connect(url.expose()).await?;
         let token = CancellationToken::new();
-        let nats = bus::connect_from_env()
+        let nats = bus::connect_optional(config.nats_url.as_deref())
             .await
             .map_err(|error| anyhow::anyhow!("cannot connect to NATS: {error}"))?;
+        let checks = Checks {
+            postgres: Some(pool.clone()),
+            nats: nats.as_ref().map(async_nats::jetstream::Context::client),
+            metrics: Some(metrics),
+        };
         let relay = nats.map(|js| bus::spawn_relay(pool.clone(), js, token.clone()));
         let repo = PgRepository::new(pool);
         if is_empty(&repo).await? {
-            for show in load_seed(&seed).await?.shows() {
+            for show in load_seed(&config.catalog_seed).await?.shows() {
                 repo.publish(show.clone()).await?;
             }
-            tracing::info!(seed, "empty database seeded");
+            tracing::info!(seed = config.catalog_seed, "empty database seeded");
         }
-        serve(&addr, AppState::new(repo, clock)).await?;
+        serve(&config.catalog_addr, AppState::new(repo, clock), checks).await?;
         // Orderly shutdown: the relay finishes its pass before exiting.
         token.cancel();
         if let Some(relay) = relay {
@@ -62,10 +93,21 @@ async fn main() -> anyhow::Result<()> {
         }
         Ok(())
     } else {
-        let catalog = load_seed(&seed).await?;
+        let catalog = load_seed(&config.catalog_seed).await?;
         tracing::info!(shows = catalog.len(), "no DATABASE_URL: catalog in memory");
-        serve(&addr, AppState::new(MemoryRepository::new(catalog), clock)).await
-    }
+        let checks = Checks {
+            metrics: Some(metrics),
+            ..Checks::default()
+        };
+        serve(
+            &config.catalog_addr,
+            AppState::new(MemoryRepository::new(catalog), clock),
+            checks,
+        )
+        .await
+    };
+    telemetry.shutdown();
+    result
 }
 
 /// Opens the pool and applies the pending migrations.
@@ -100,49 +142,26 @@ async fn load_seed(path: &str) -> anyhow::Result<Catalog> {
     Catalog::from_json(&json).with_context(|| format!("{path} is not a valid catalog"))
 }
 
-async fn serve<R: CatalogRepository>(addr: &str, state: AppState<R>) -> anyhow::Result<()> {
+async fn serve<R: CatalogRepository>(
+    addr: &str,
+    state: AppState<R>,
+    checks: Checks,
+) -> anyhow::Result<()> {
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
     tracing::info!(addr = %listener.local_addr()?, "catalog listening");
 
+    // `/ready` and `/metrics` next to the API, and every route measured.
+    let app = app(state)
+        .merge(admin::routes(checks))
+        .layer(middleware::from_fn(prometheus::track));
     // `with_graceful_shutdown`: on the signal, stop accepting connections
     // and let the requests in progress finish.
-    axum::serve(listener, app(state))
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;
     tracing::info!("catalog stopped");
     Ok(())
-}
-
-/// Ctrl+C, or SIGTERM (what Docker and Kubernetes send to stop a container).
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        if let Err(error) = tokio::signal::ctrl_c().await {
-            tracing::warn!(%error, "cannot listen for Ctrl+C");
-            std::future::pending::<()>().await;
-        }
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
-            }
-            Err(error) => {
-                tracing::warn!(%error, "cannot listen for SIGTERM");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        () = ctrl_c => {}
-        () = terminate => {}
-    }
-    tracing::info!("shutdown signal received");
 }

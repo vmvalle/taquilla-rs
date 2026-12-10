@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use sqlx::postgres::PgPoolOptions;
+use serde::Deserialize;
 use taquilla_booking::expiration::expiration_loop;
 use taquilla_booking::{
     AvailabilityFeed, BookingConfig, BookingHandler, BookingService, BookingStore, MIGRATOR, saga,
@@ -21,14 +21,41 @@ use taquilla_booking::{
 use taquilla_domain::clock::SystemClock;
 use taquilla_events::bus;
 use taquilla_proto::booking::v1::booking_server::BookingServer;
+use taquilla_service::admin::{self, Checks};
+use taquilla_service::{Secret, config, prometheus, shutdown_signal, telemetry};
 use tokio_util::sync::CancellationToken;
 use tonic::transport::Server;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::Level;
-use tracing_subscriber::EnvFilter;
 
 /// Name under which the health service reports this service.
 const SERVICE_NAME: &str = "taquilla.booking.v1.Booking";
+
+/// Settings, from environment variables of the same name in capitals.
+#[derive(Debug, Deserialize)]
+struct Config {
+    /// PostgreSQL.
+    database_url: Secret,
+    /// Where gRPC listens.
+    #[serde(default = "default_addr")]
+    booking_addr: String,
+    /// `atomic`, `pessimistic` or `optimistic` (chapter 12).
+    #[serde(default)]
+    booking_strategy: Option<String>,
+    /// NATS; without it the events wait in the outbox and no saga runs.
+    nats_url: Option<String>,
+    /// `/health`, `/ready` and `/metrics`.
+    #[serde(default = "default_admin_addr")]
+    admin_addr: String,
+}
+
+fn default_addr() -> String {
+    "0.0.0.0:50051".into()
+}
+
+fn default_admin_addr() -> String {
+    "0.0.0.0:9091".into()
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -37,27 +64,25 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", taquilla_domain::version());
         return Ok(());
     }
-    let addr = std::env::var("BOOKING_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".into());
+    let config: Config = config::from_env()?;
     if args.iter().any(|arg| arg == "--health") {
-        return health_check(&addr).await;
+        return health_check(&config.booking_addr).await;
     }
+    let telemetry = telemetry::init("booking")?;
+    let metrics = prometheus::install()?;
+    tracing::info!(?config, "booking starting");
 
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
-
-    let config = BookingConfig {
-        strategy: match std::env::var("BOOKING_STRATEGY") {
-            Ok(name) => name.parse()?,
-            Err(_) => taquilla_booking::Strategy::default(),
+    let booking_config = BookingConfig {
+        strategy: match &config.booking_strategy {
+            Some(name) => name.parse()?,
+            None => taquilla_booking::Strategy::default(),
         },
         ..BookingConfig::default()
     };
-    let url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
-    let pool = PgPoolOptions::new()
+    let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(3))
-        .connect(&url)
+        .connect(config.database_url.expose())
         .await
         .context("cannot connect to PostgreSQL")?;
     MIGRATOR
@@ -70,33 +95,31 @@ async fn main() -> anyhow::Result<()> {
     let token = CancellationToken::new();
     // The bus is optional: without NATS_URL the service still sells, and
     // its events wait in the outbox.
-    let nats = bus::connect_from_env()
+    let nats = bus::connect_optional(config.nats_url.as_deref())
         .await
         .map_err(|error| anyhow::anyhow!("cannot connect to NATS: {error}"))?;
-    let mut background = Vec::new();
+    let checks = Checks {
+        postgres: Some(pool.clone()),
+        nats: nats.as_ref().map(async_nats::jetstream::Context::client),
+        metrics: Some(metrics),
+    };
+    let mut background = vec![admin::serve(&config.admin_addr, checks, token.clone().cancelled_owned()).await?];
     if let Some(js) = nats {
         background.push(bus::spawn_relay(pool.clone(), js.clone(), token.clone()));
         let handler = BookingHandler::new(clock.clone());
         background.push(
-            bus::spawn_consumer(
-                js,
-                saga::CONSUMER,
-                &saga::SUBJECTS,
-                pool.clone(),
-                handler,
-                token.clone(),
-            )
-            .await
-            .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?,
+            bus::spawn_consumer(js, saga::CONSUMER, &saga::SUBJECTS, pool.clone(), handler, token.clone())
+                .await
+                .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?,
         );
     }
-    let expiration = tokio::spawn(expiration_loop(
-        pool.clone(),
-        clock.clone(),
-        Duration::from_secs(5),
-        feed.clone(),
-        token.clone(),
-    ));
+    background.push(tokio::spawn({
+        let (pool, clock, feed, token) = (pool.clone(), clock.clone(), feed.clone(), token.clone());
+        async move {
+            // It logs its own total when it stops.
+            expiration_loop(pool, clock, Duration::from_secs(5), feed, token).await;
+        }
+    }));
 
     // Standard gRPC health checking (`grpc.health.v1`), which load
     // balancers and `grpc_health_probe` understand.
@@ -106,11 +129,12 @@ async fn main() -> anyhow::Result<()> {
         .register_encoded_file_descriptor_set(taquilla_proto::FILE_DESCRIPTOR_SET)
         .build_v1()?;
 
-    let service = BookingService::new(BookingStore::new(pool, config), feed, clock);
-    let addr = addr
+    let service = BookingService::new(BookingStore::new(pool, booking_config), feed, clock);
+    let addr = config
+        .booking_addr
         .parse()
-        .with_context(|| format!("invalid BOOKING_ADDR {addr}"))?;
-    tracing::info!(%addr, strategy = %config.strategy, "booking listening");
+        .with_context(|| format!("invalid BOOKING_ADDR {}", config.booking_addr))?;
+    tracing::info!(%addr, strategy = %booking_config.strategy, "booking listening");
 
     Server::builder()
         // gRPC metadata travels as HTTP/2 headers, so the same span as in
@@ -131,11 +155,11 @@ async fn main() -> anyhow::Result<()> {
         .context("gRPC server error")?;
 
     token.cancel();
-    let expired = expiration.await.context("the expiration job panicked")?;
     for task in background {
         task.await.context("a background task panicked")?;
     }
-    tracing::info!(expired, "booking stopped");
+    tracing::info!("booking stopped");
+    telemetry.shutdown();
     Ok(())
 }
 
@@ -161,29 +185,4 @@ async fn health_check(addr: &str) -> anyhow::Result<()> {
     );
     println!("SERVING");
     Ok(())
-}
-
-/// Ctrl+C, or SIGTERM (what Docker sends to stop a container).
-async fn shutdown_signal() {
-    let ctrl_c = async {
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    };
-    #[cfg(unix)]
-    let terminate = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
-            }
-            Err(_) => std::future::pending::<()>().await,
-        }
-    };
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-    tokio::select! {
-        () = ctrl_c => {}
-        () = terminate => {}
-    }
-    tracing::info!("shutdown signal received");
 }

@@ -153,6 +153,18 @@ pub async fn publish_pending<P: Publisher + ?Sized>(
     }
 }
 
+/// Events written and not yet published.
+///
+/// # Errors
+/// If the database fails.
+pub async fn pending(pool: &PgPool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"select count(*) as "pending!" from outbox where published_at is null"#
+    )
+    .fetch_one(pool)
+    .await
+}
+
 /// Runs [`publish_pending`] every `period` until `token` is cancelled. A
 /// full batch means more may be waiting, so it goes again at once.
 pub async fn relay<P: Publisher>(
@@ -169,13 +181,24 @@ pub async fn relay<P: Publisher>(
             _ = ticker.tick() => {
                 loop {
                     match publish_pending(&pool, &publisher, BATCH).await {
-                        Ok(count) if usize::try_from(BATCH).is_ok_and(|batch| count == batch) => {}
-                        Ok(_) => break,
+                        Ok(count) => {
+                            metrics::counter!("taquilla_outbox_published_total")
+                                .increment(u64::try_from(count).unwrap_or(u64::MAX));
+                            if usize::try_from(BATCH).is_ok_and(|batch| count < batch) {
+                                break;
+                            }
+                        }
                         Err(error) => {
                             tracing::warn!(%error, "outbox relay failed; retrying on the next tick");
                             break;
                         }
                     }
+                }
+                // The most useful metric to spot a stuck relay: it should
+                // stay near zero. If it grows, the bus is down or slow.
+                if let Ok(pending) = pending(&pool).await {
+                    metrics::gauge!("taquilla_outbox_pending")
+                        .set(f64::from(u32::try_from(pending).unwrap_or(u32::MAX)));
                 }
             }
             () = token.cancelled() => {

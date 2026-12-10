@@ -11,24 +11,49 @@
 use std::sync::Arc;
 
 use anyhow::Context;
+use axum::middleware;
+use serde::Deserialize;
 use taquilla_domain::clock::SystemClock;
 use taquilla_events::bus;
-use taquilla_service::{connect_postgres, init_tracing, require_env, shutdown_signal};
+use taquilla_service::admin::{self, Checks};
+use taquilla_service::{Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry};
 use taquilla_tickets::api::{AppState, app};
 use taquilla_tickets::saga::{CONSUMER, SUBJECTS, TicketsHandler};
 use taquilla_tickets::signing::SigningKeys;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
+/// Settings, from environment variables of the same name in capitals.
+#[derive(Debug, Deserialize)]
+struct Config {
+    /// PostgreSQL.
+    database_url: Secret,
+    /// NATS.
+    nats_url: String,
+    /// Signing keys, `id:hex,...`; the first one signs. From the
+    /// environment (in production, a secrets manager), never from the code.
+    tickets_keys: Secret,
+    /// Where the API listens.
+    #[serde(default = "default_addr")]
+    tickets_addr: String,
+}
+
+fn default_addr() -> String {
+    "0.0.0.0:3002".into()
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    init_tracing();
-    // The keys come from the environment (in production, from a secrets
-    // manager), never from the code.
-    let keys = SigningKeys::parse(&require_env("TICKETS_KEYS")?).context("invalid TICKETS_KEYS")?;
+    let config: Config = config::from_env()?;
+    probe::exit_if_health_check(&config.tickets_addr).await;
+    let telemetry = telemetry::init("tickets")?;
+    let metrics = prometheus::install()?;
+    tracing::info!(?config, "tickets starting");
+    let keys = SigningKeys::parse(config.tickets_keys.expose()).context("invalid TICKETS_KEYS")?;
     tracing::info!(?keys, "signing keys loaded");
-    let pool = connect_postgres(&require_env("DATABASE_URL")?).await?;
-    let js = bus::connect(&require_env("NATS_URL")?)
+
+    let pool = connect_postgres(config.database_url.expose()).await?;
+    let js = bus::connect(&config.nats_url)
         .await
         .context("cannot connect to NATS")?;
     bus::ensure_stream(&js)
@@ -36,25 +61,25 @@ async fn main() -> anyhow::Result<()> {
         .context("cannot create the stream")?;
 
     let token = CancellationToken::new();
+    let checks = Checks {
+        postgres: Some(pool.clone()),
+        nats: Some(js.client()),
+        metrics: Some(metrics),
+    };
     let relay = bus::spawn_relay(pool.clone(), js.clone(), token.clone());
     let handler = TicketsHandler::new(Arc::new(SystemClock));
-    let consumer = bus::spawn_consumer(
-        js,
-        CONSUMER,
-        &SUBJECTS,
-        pool.clone(),
-        handler,
-        token.clone(),
-    )
-    .await
-    .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
-
-    let addr = std::env::var("TICKETS_ADDR").unwrap_or_else(|_| "0.0.0.0:3002".into());
-    let listener = TcpListener::bind(&addr)
+    let consumer = bus::spawn_consumer(js, CONSUMER, &SUBJECTS, pool.clone(), handler, token.clone())
         .await
-        .with_context(|| format!("cannot listen on {addr}"))?;
+        .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
+
+    let listener = TcpListener::bind(&config.tickets_addr)
+        .await
+        .with_context(|| format!("cannot listen on {}", config.tickets_addr))?;
     tracing::info!(addr = %listener.local_addr()?, "tickets listening");
-    axum::serve(listener, app(AppState::new(pool, keys)))
+    let app = app(AppState::new(pool, keys))
+        .merge(admin::routes(checks))
+        .layer(middleware::from_fn(prometheus::track));
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
         .context("server error")?;
@@ -63,5 +88,6 @@ async fn main() -> anyhow::Result<()> {
     consumer.await.context("the consumer panicked")?;
     relay.await.context("the relay panicked")?;
     tracing::info!("tickets stopped");
+    telemetry.shutdown();
     Ok(())
 }
