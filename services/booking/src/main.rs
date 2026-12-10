@@ -15,9 +15,11 @@ use std::time::Duration;
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
 use taquilla_booking::expiration::expiration_loop;
-use taquilla_booking::{AvailabilityFeed, BookingConfig, BookingService, BookingStore, MIGRATOR};
+use taquilla_booking::{
+    AvailabilityFeed, BookingConfig, BookingHandler, BookingService, BookingStore, MIGRATOR, saga,
+};
 use taquilla_domain::clock::SystemClock;
-use taquilla_events::bus::spawn_relay_from_env;
+use taquilla_events::bus;
 use taquilla_proto::booking::v1::booking_server::BookingServer;
 use tokio_util::sync::CancellationToken;
 use tonic::transport::Server;
@@ -66,9 +68,28 @@ async fn main() -> anyhow::Result<()> {
     let clock = Arc::new(SystemClock);
     let feed = AvailabilityFeed::default();
     let token = CancellationToken::new();
-    let relay = spawn_relay_from_env(pool.clone(), token.clone())
+    // The bus is optional: without NATS_URL the service still sells, and
+    // its events wait in the outbox.
+    let nats = bus::connect_from_env()
         .await
-        .map_err(|error| anyhow::anyhow!("cannot start the outbox relay: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("cannot connect to NATS: {error}"))?;
+    let mut background = Vec::new();
+    if let Some(js) = nats {
+        background.push(bus::spawn_relay(pool.clone(), js.clone(), token.clone()));
+        let handler = BookingHandler::new(clock.clone());
+        background.push(
+            bus::spawn_consumer(
+                js,
+                saga::CONSUMER,
+                &saga::SUBJECTS,
+                pool.clone(),
+                handler,
+                token.clone(),
+            )
+            .await
+            .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?,
+        );
+    }
     let expiration = tokio::spawn(expiration_loop(
         pool.clone(),
         clock.clone(),
@@ -111,8 +132,8 @@ async fn main() -> anyhow::Result<()> {
 
     token.cancel();
     let expired = expiration.await.context("the expiration job panicked")?;
-    if let Some(relay) = relay {
-        relay.await.context("the outbox relay panicked")?;
+    for task in background {
+        task.await.context("a background task panicked")?;
     }
     tracing::info!(expired, "booking stopped");
     Ok(())

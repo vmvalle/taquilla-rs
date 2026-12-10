@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "services/*", "tools/*"]
+members = ["crates/*", "services/*", "tools/*", "tests/*"]
 
 [workspace.package]
 edition = "2024"
@@ -15,6 +15,11 @@ taquilla-domain = { path = "crates/domain" }
 taquilla-catalog = { path = "services/catalog" }
 taquilla-proto = { path = "crates/proto" }
 taquilla-events = { path = "crates/events" }
+taquilla-service = { path = "crates/service" }
+taquilla-payments = { path = "services/payments" }
+taquilla-tickets = { path = "services/tickets" }
+taquilla-notifications = { path = "services/notifications" }
+taquilla-booking = { path = "services/booking" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Dates without the system clock: the domain receives "now" as a parameter.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
@@ -24,6 +29,11 @@ proptest = "1.12"
 anyhow = "1.0.105"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# Signed tickets (chapter 15).
+hmac = "0.13.0"
+sha2 = "0.11.3"
+hex = "0.4.3"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
 # Async runtime. Each crate enables only the features it uses.
 tokio = { version = "1.54", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }

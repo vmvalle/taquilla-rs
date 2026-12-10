@@ -313,6 +313,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
+name = "const-oid"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -455,7 +461,7 @@ version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
 dependencies = [
- "const-oid",
+ "const-oid 0.9.6",
  "pem-rfc7468",
  "zeroize",
 ]
@@ -486,6 +492,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.2",
+ "const-oid 0.10.3",
  "crypto-common 0.2.2",
  "ctutils",
 ]
@@ -1567,6 +1574,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ace1a365f55004297f2cf24acfd96d02966246ca423385273b58a7dc873ee14d"
+
+[[package]]
 name = "quick-error"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2392,11 +2405,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "taquilla-notifications"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sqlx",
+ "taquilla-domain",
+ "taquilla-events",
+ "taquilla-service",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "taquilla-payments"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "chrono",
+ "sqlx",
  "taquilla-domain",
+ "taquilla-events",
+ "taquilla-service",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -2413,6 +2445,63 @@ dependencies = [
  "tonic",
  "tonic-prost",
  "tonic-prost-build",
+]
+
+[[package]]
+name = "taquilla-saga-tests"
+version = "0.1.0"
+dependencies = [
+ "async-nats",
+ "chrono",
+ "futures-util",
+ "serde_json",
+ "sqlx",
+ "taquilla-booking",
+ "taquilla-catalog",
+ "taquilla-domain",
+ "taquilla-events",
+ "taquilla-notifications",
+ "taquilla-payments",
+ "taquilla-tickets",
+ "tokio",
+ "tokio-util",
+ "uuid",
+]
+
+[[package]]
+name = "taquilla-service"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "taquilla-tickets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "chrono",
+ "hex",
+ "hmac",
+ "qrcode",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "taquilla-domain",
+ "taquilla-events",
+ "taquilla-service",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

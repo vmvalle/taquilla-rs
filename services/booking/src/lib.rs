@@ -11,13 +11,15 @@ pub mod expiration;
 pub mod feed;
 pub mod grpc;
 pub mod quota;
+pub mod saga;
 pub mod store;
 pub mod strategy;
 
 pub use feed::AvailabilityFeed;
 pub use grpc::BookingService;
+pub use saga::BookingHandler;
 pub use store::{
     BookingConfig, BookingRequest, BookingState, BookingStore, MIGRATOR, Reservation,
-    SessionAvailability,
+    SessionAvailability, Settlement,
 };
 pub use strategy::Strategy;

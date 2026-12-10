@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update charges set status = 'rejected' where booking_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e1551a63afc7b4bb9514741eee7b0c41ec3272d657795f8b2b8c582f894ed77e"
+}

@@ -133,6 +133,7 @@ impl Handler for Reemit {
     ) -> Result<(), HandlerError> {
         let reaction = DomainEvent::BookingCancelled {
             booking_id: BookingId::from(Uuid::new_v4()),
+            reason: None,
         };
         let correlation_id = envelope.correlation_id.clone();
         enqueue(tx, &[Envelope::new(reaction, correlation_id, Utc::now())]).await?;

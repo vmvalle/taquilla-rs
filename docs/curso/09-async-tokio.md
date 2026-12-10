@@ -190,7 +190,9 @@ El motivo: la tarea podría reanudarse en otro hilo tras el `.await`, y un cerro
 
 ## Apagado ordenado
 
-El binario [`main.rs`](../../services/payments/src/main.rs#L29-L91 "async fn main()") arranca la cola y la expiración, alimenta 200 cobros de ejemplo y espera a lo primero: que termine el lote o que llegue Ctrl+C.
+El binario [`main.rs`](../../services/payments/examples/charge_queue.rs#L30-L92 "async fn main()") arranca la cola y la expiración, alimenta 200 cobros de ejemplo y espera a lo primero: que termine el lote o que llegue Ctrl+C.
+
+> **Así evolucionó.** En el [capítulo 15](15-saga-servicios.md), `payments` pasa a ser un consumidor de la saga de venta y su `main` cobra los eventos `SeatsReserved`. Este programa de práctica se conserva como ejemplo, `examples/charge_queue.rs`, y los comandos de este capítulo ya lo lanzan con `--example charge_queue`.
 
 ```rust
 let summary = tokio::select! {
@@ -205,7 +207,7 @@ let summary = tokio::select! {
 Un único [`CancellationToken`](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html) (de `tokio-util`) avisa a todas las tareas. Al cancelarlo, la cola deja de aceptar peticiones, cuenta las que quedaron en el canal como `not_started` y **espera a los cobros en vuelo**: nunca se cobra a un cliente sin registrar el resultado. Lo comprueba [`shutdown_waits_for_charges_in_flight`](../../services/payments/tests/queue.rs#L121-L155 "async fn shutdown_waits_for_charges_in_flight").
 
 ```bash
-cargo run -p taquilla-payments
+cargo run -p taquilla-payments --example charge_queue
 ```
 
 Salida real pulsando Ctrl+C a los 250 ms:
@@ -248,8 +250,8 @@ SpawnBlocking                    1 ms
 ```bash
 git switch feature/m09-async-tokio
 cargo test -p taquilla-payments
-cargo run -p taquilla-payments              # y pulsa Ctrl+C a mitad
-RUST_LOG=debug cargo run -p taquilla-payments
+cargo run -p taquilla-payments --example charge_queue   # y pulsa Ctrl+C a mitad
+RUST_LOG=debug cargo run -p taquilla-payments --example charge_queue
 cargo run --release -p taquilla-payments --example blocking_runtime
 ```
 

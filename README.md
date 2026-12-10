@@ -21,7 +21,9 @@ cargo test -p taquilla-catalog --test postgres -- --ignored   # tests contra Pos
 cargo test -p taquilla-booking -- --ignored                    # reservas: concurrencia y gRPC contra PostgreSQL
 cargo run -p taquilla-booking            # servicio interno de reservas (gRPC en :50051)
 cargo run -p taquilla-gateway            # API pública REST + SSE en http://localhost:8080
-cargo run -p taquilla-payments           # cobros simulados con apagado ordenado (Ctrl+C)
+cargo run -p taquilla-payments --example charge_queue   # cobros simulados con apagado ordenado (Ctrl+C)
+docker compose up -d postgres nats       # PostgreSQL y el bus de eventos (NATS JetStream)
+cargo test -p taquilla-saga-tests -- --ignored   # la saga de venta completa (con DATABASE_URL y NATS_URL)
 cargo test --workspace                   # tests unitarios, de integración y doctests
 cargo fmt --all --check                  # formato
 cargo clippy --workspace --all-targets -- -D warnings
@@ -35,10 +37,15 @@ cargo run -p course-site -- build        # genera la web en site-dist/
 Cargo.toml            workspace (versiones, lints y perfiles centralizados)
 crates/domain/        tipos y reglas de negocio puras, sin I/O
 crates/proto/         contratos Protocol Buffers y código gRPC generado
+crates/events/        eventos de dominio, outbox, relay a NATS JetStream y consumidores idempotentes
+crates/service/       arranque común de los servicios (logs, PostgreSQL, señal de apagado)
 services/catalog/     servicio de catálogo: API REST con Axum sobre PostgreSQL (SQLx)
 services/booking/     servicio de reservas (gRPC): tres estrategias sin sobreventa, idempotencia y expiración
 services/gateway/     única puerta pública: REST + SSE que traduce a gRPC
-services/payments/    servicio de pagos: cola de cobros y expiración de reservas
+services/payments/    servicio de pagos: cobra y reembolsa las reservas de la saga
+services/tickets/     emite entradas firmadas (QR con HMAC) y las valida en la puerta, una sola vez
+services/notifications/ avisa al comprador de cómo terminó su reserva
+tests/saga/           pruebas de punta a punta de la saga: duplicados, desorden, compensación y reinicio
 migrations/           esquema SQL versionado (sqlx migrate)
 .sqlx/                metadatos de las consultas para compilar sin base de datos
 tools/course-site/    genera la web del curso y verifica sus enlaces

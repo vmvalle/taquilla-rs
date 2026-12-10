@@ -18,7 +18,7 @@ use taquilla_catalog::repository::MIGRATOR;
 use taquilla_catalog::{AppState, CatalogRepository, MemoryRepository, PgRepository, app};
 use taquilla_domain::catalog::Catalog;
 use taquilla_domain::clock::{Clock, SystemClock};
-use taquilla_events::bus::spawn_relay_from_env;
+use taquilla_events::bus;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tracing_subscriber::EnvFilter;
@@ -43,9 +43,10 @@ async fn main() -> anyhow::Result<()> {
     if let Ok(url) = std::env::var("DATABASE_URL") {
         let pool = connect(&url).await?;
         let token = CancellationToken::new();
-        let relay = spawn_relay_from_env(pool.clone(), token.clone())
+        let nats = bus::connect_from_env()
             .await
-            .map_err(|error| anyhow::anyhow!("cannot start the outbox relay: {error}"))?;
+            .map_err(|error| anyhow::anyhow!("cannot connect to NATS: {error}"))?;
+        let relay = nats.map(|js| bus::spawn_relay(pool.clone(), js, token.clone()));
         let repo = PgRepository::new(pool);
         if is_empty(&repo).await? {
             for show in load_seed(&seed).await?.shows() {

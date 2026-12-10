@@ -338,44 +338,14 @@ impl BookingStore {
         correlation_id: Option<String>,
     ) -> Result<Reservation, BookingError> {
         let mut tx = self.pool.begin().await.map_err(storage)?;
-        let mut booking = locked(&mut tx, id).await?;
-        booking
-            .state
-            .to_domain(booking.expires_at)
-            .check_transition(&BookingStatus::Cancelled {
-                reason: String::new(),
-            })?;
-
-        sqlx::query!(
-            "update bookings set status = 'cancelled' where id = $1",
-            id.as_uuid()
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(storage)?;
-        let session = sqlx::query!(
-            "update sessions set sold = sold - $2 where id = $1 returning capacity, sold",
-            booking.session.as_uuid(),
-            i32::try_from(booking.quantity).unwrap_or(0),
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(storage)?;
-        let event = DomainEvent::BookingCancelled { booking_id: id };
-        announce(&mut tx, event, correlation_id, now).await?;
+        let booking = cancel_in(&mut tx, id, now, correlation_id, None).await?;
         tx.commit().await.map_err(storage)?;
-
-        booking.state = BookingState::Cancelled;
-        booking.availability = Some(SessionAvailability::from_columns(
-            *booking.session.as_uuid(),
-            session.capacity,
-            session.sold,
-        ));
         Ok(booking)
     }
 
     /// Marks a pending booking as paid, unless its hold ended before `now`
-    /// (even if the expiration job has not run yet).
+    /// (even if the expiration job has not run yet), and writes
+    /// `BookingPaid` so that the tickets get issued.
     ///
     /// # Errors
     /// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
@@ -387,20 +357,10 @@ impl BookingStore {
     ) -> Result<Reservation, BookingError> {
         let mut tx = self.pool.begin().await.map_err(storage)?;
         let mut booking = locked(&mut tx, id).await?;
-        let current = if booking.state == BookingState::Pending && booking.expires_at <= now {
-            BookingStatus::Expired
-        } else {
-            booking.state.to_domain(booking.expires_at)
-        };
-        current.check_transition(&BookingStatus::Paid)?;
-
-        sqlx::query!(
-            "update bookings set status = 'paid' where id = $1",
-            id.as_uuid()
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(storage)?;
+        current_state(&booking, now)
+            .to_domain(booking.expires_at)
+            .check_transition(&BookingStatus::Paid)?;
+        mark_paid(&mut tx, &booking, now, None).await?;
         tx.commit().await.map_err(storage)?;
         booking.state = BookingState::Paid;
         Ok(booking)
@@ -472,6 +432,152 @@ impl BookingStore {
         };
         calculate_total(&self.policies, kind, &request, quantity)
     }
+}
+
+/// What a payment confirmation from the saga ended up doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settlement {
+    /// The booking was pending and is now paid.
+    Paid,
+    /// It was already paid or issued: a duplicate, nothing to do.
+    AlreadyPaid,
+    /// It had expired or been cancelled: the money must go back, and
+    /// `RefundRequested` was written.
+    RefundRequested,
+}
+
+/// Applies a confirmed payment inside `tx`. Unlike
+/// [`BookingStore::confirm_payment`], a payment that cannot be applied is
+/// not an error: the money was taken, so it asks for a refund.
+///
+/// # Errors
+/// [`BookingError::BookingNotFound`] (the payment overtook the booking:
+/// retry later) or [`BookingError::Storage`].
+pub async fn settle_payment(
+    tx: &mut PgConnection,
+    id: BookingId,
+    now: DateTime<Utc>,
+    correlation_id: Option<String>,
+) -> Result<Settlement, BookingError> {
+    let booking = locked(tx, id).await?;
+    match current_state(&booking, now) {
+        BookingState::Pending => {
+            mark_paid(tx, &booking, now, correlation_id).await?;
+            Ok(Settlement::Paid)
+        }
+        BookingState::Paid | BookingState::Issued => Ok(Settlement::AlreadyPaid),
+        BookingState::Expired | BookingState::Cancelled => {
+            let event = DomainEvent::RefundRequested { booking_id: id };
+            announce(tx, event, correlation_id, now).await?;
+            Ok(Settlement::RefundRequested)
+        }
+    }
+}
+
+/// Cancels a booking inside `tx`: gives its places back and writes
+/// `BookingCancelled` with `reason`.
+///
+/// # Errors
+/// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
+/// (already cancelled, expired or issued) or [`BookingError::Storage`].
+pub async fn cancel_in(
+    tx: &mut PgConnection,
+    id: BookingId,
+    now: DateTime<Utc>,
+    correlation_id: Option<String>,
+    reason: Option<String>,
+) -> Result<Reservation, BookingError> {
+    let mut booking = locked(tx, id).await?;
+    booking
+        .state
+        .to_domain(booking.expires_at)
+        .check_transition(&BookingStatus::Cancelled {
+            reason: String::new(),
+        })?;
+
+    sqlx::query!(
+        "update bookings set status = 'cancelled' where id = $1",
+        id.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(storage)?;
+    // The status check above makes this run once per booking: cancelling
+    // twice can never give the places back twice.
+    let session = sqlx::query!(
+        "update sessions set sold = sold - $2 where id = $1 returning capacity, sold",
+        booking.session.as_uuid(),
+        i32::try_from(booking.quantity).unwrap_or(0),
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(storage)?;
+    let event = DomainEvent::BookingCancelled {
+        booking_id: id,
+        reason,
+    };
+    announce(tx, event, correlation_id, now).await?;
+
+    booking.state = BookingState::Cancelled;
+    booking.availability = Some(SessionAvailability::from_columns(
+        *booking.session.as_uuid(),
+        session.capacity,
+        session.sold,
+    ));
+    Ok(booking)
+}
+
+/// Marks a paid booking as issued inside `tx`, once its tickets exist.
+///
+/// # Errors
+/// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
+/// or [`BookingError::Storage`].
+pub async fn issue_in(tx: &mut PgConnection, id: BookingId) -> Result<(), BookingError> {
+    let booking = locked(tx, id).await?;
+    booking
+        .state
+        .to_domain(booking.expires_at)
+        .check_transition(&BookingStatus::Issued { tickets: 0 })?;
+    sqlx::query!(
+        "update bookings set status = 'issued' where id = $1",
+        id.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(storage)?;
+    Ok(())
+}
+
+/// The state that counts at `now`: a pending booking whose hold has ended
+/// is expired, even if the expiration job has not marked it yet.
+fn current_state(booking: &Reservation, now: DateTime<Utc>) -> BookingState {
+    if booking.state == BookingState::Pending && booking.expires_at <= now {
+        BookingState::Expired
+    } else {
+        booking.state
+    }
+}
+
+/// Sets `paid` and writes `BookingPaid`.
+async fn mark_paid(
+    tx: &mut PgConnection,
+    booking: &Reservation,
+    now: DateTime<Utc>,
+    correlation_id: Option<String>,
+) -> Result<(), BookingError> {
+    sqlx::query!(
+        "update bookings set status = 'paid' where id = $1",
+        booking.id.as_uuid()
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(storage)?;
+    let event = DomainEvent::BookingPaid {
+        booking_id: booking.id,
+        session_id: booking.session,
+        quantity: booking.quantity,
+    };
+    announce(tx, event, correlation_id, now).await
 }
 
 /// Writes `event` to the outbox inside `tx`; the relay publishes it after

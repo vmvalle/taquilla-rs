@@ -95,7 +95,7 @@ sequenceDiagram
 
 Si cualquier paso falla, el `?` sale de la función, `tx` se suelta sin `commit` y la base deshace todo (capítulo 11): nunca quedan plazas tomadas sin reserva.
 
-Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L668-L677 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
+Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L774-L783 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
 
 ## Tres estrategias
 
@@ -103,7 +103,7 @@ Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/do
 
 ### A · Actualización condicional
 
-[`take_atomic`](../../services/booking/src/store.rs#L516-L550 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
+[`take_atomic`](../../services/booking/src/store.rs#L622-L656 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
 
 ```sql
 update sessions s
@@ -115,11 +115,11 @@ returning s.capacity, s.sold - $2 as "sold_before!", s.price_cents, sh.kind
 
 ¿Por qué no hay sobreventa sin un bloqueo explícito? PostgreSQL bloquea la fila mientras la actualiza. Una segunda transacción que quiere actualizar la misma fila **espera**. Cuando la primera confirma, la segunda **vuelve a evaluar el `where` contra la fila ya confirmada** (en el nivel de aislamiento por defecto, *read committed*). Si `sold` ya no deja sitio, la fila no cumple la condición y el `update` no afecta a ninguna. Es el mismo «comprobar y actuar en un paso» que `try_update`, hecho por la base.
 
-Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L646-L659 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
+Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L752-L765 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
 
 ### B · Bloqueo pesimista
 
-[`take_pessimistic`](../../services/booking/src/store.rs#L552-L592 "async fn take_pessimistic") bloquea la fila al leerla:
+[`take_pessimistic`](../../services/booking/src/store.rs#L658-L698 "async fn take_pessimistic") bloquea la fila al leerla:
 
 ```sql
 select s.capacity, s.sold, s.price_cents, sh.kind
@@ -132,7 +132,7 @@ Las demás reservas de la sesión esperan en cola hasta el `commit`. Rust puede 
 
 ### C · Bloqueo optimista
 
-[`take_optimistic`](../../services/booking/src/store.rs#L594-L644 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
+[`take_optimistic`](../../services/booking/src/store.rs#L700-L750 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
 
 ```sql
 update sessions set sold = sold + $2, version = version + 1
@@ -181,7 +181,7 @@ select (select count(*) from expired) as "bookings!",
 - **`limit $2`** procesa por lotes: una pasada nunca bloquea millones de filas.
 - Las CTE con `update` se ejecutan siempre, aunque nadie las lea, y todo ocurre en una transacción.
 
-[`expiration_loop`](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L31-L119 "async fn main()") del servicio, de momento, solo arranca ese bucle.
+[`expiration_loop`](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L33-L140 "async fn main()") del servicio, de momento, solo arranca ese bucle.
 
 > [!NOTE]
 > **Así evolucionó.** En el [capítulo 13](13-grpc-tonic.md) el servicio sirve gRPC, `main` arranca también el servidor, y `expiration_loop` recibe un `AvailabilityFeed` donde anuncia las plazas devueltas. `release_expired` devuelve además la disponibilidad de cada sesión afectada. En el [capítulo 14](14-eventos-bus-outbox.md) abre una transacción explícita, la CTE devuelve los identificadores de las reservas caducadas en lugar de contarlas, y por cada una escribe un evento `BookingExpired` en el outbox.

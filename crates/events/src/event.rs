@@ -104,6 +104,34 @@ pub enum DomainEvent {
     BookingCancelled {
         /// The booking.
         booking_id: BookingId,
+        /// Why, when the system cancelled it (a rejected payment). Added in
+        /// chapter 15 as an optional field, so events written before still
+        /// read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+    },
+    /// A booking was paid in time: its tickets can be issued. Carries what
+    /// the tickets service needs, so it does not have to ask booking.
+    BookingPaid {
+        /// The booking.
+        booking_id: BookingId,
+        /// Its session.
+        session_id: SessionId,
+        /// Tickets to issue.
+        quantity: u32,
+    },
+    /// A payment arrived for a booking that had already expired or been
+    /// cancelled: the money must go back.
+    RefundRequested {
+        /// The booking.
+        booking_id: BookingId,
+    },
+    /// The payment of a booking was returned.
+    PaymentRefunded {
+        /// The booking.
+        booking_id: BookingId,
+        /// Amount returned, in euro cents.
+        amount_cents: i64,
     },
 }
 
@@ -120,6 +148,9 @@ impl DomainEvent {
             Self::TicketIssued { .. } => "taquilla.tickets.ticket_issued",
             Self::BookingExpired { .. } => "taquilla.booking.booking_expired",
             Self::BookingCancelled { .. } => "taquilla.booking.booking_cancelled",
+            Self::BookingPaid { .. } => "taquilla.booking.booking_paid",
+            Self::RefundRequested { .. } => "taquilla.booking.refund_requested",
+            Self::PaymentRefunded { .. } => "taquilla.payments.payment_refunded",
         }
     }
 }

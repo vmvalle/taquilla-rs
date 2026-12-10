@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into charges (booking_id, amount_cents, status) values ($1, $2, 'confirmed')\n             on conflict (booking_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "910bfb0ef7f1c002b1e1a426cc7e4813e71e1fc02bc83a334448206f0948e333"
+}

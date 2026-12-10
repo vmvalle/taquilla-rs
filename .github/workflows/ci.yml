@@ -86,6 +86,10 @@ jobs:
         run: cargo test -p taquilla-booking -- --ignored
       - name: Outbox, consumers and NATS JetStream
         run: cargo test -p taquilla-events -- --ignored
+      - name: Tickets (signing and door validation)
+        run: cargo test -p taquilla-tickets -- --ignored
+      - name: Sale saga end to end (duplicates, disorder, compensation, restart)
+        run: cargo test -p taquilla-saga-tests -- --ignored
 
   # Informative: line coverage of the workspace, shown in the run summary.
   # It does not block merges; `verify` is the required check.
