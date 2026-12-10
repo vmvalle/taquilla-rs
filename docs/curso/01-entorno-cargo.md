@@ -87,8 +87,8 @@ Todos los miembros comparten **un único `Cargo.lock`** y **una única carpeta `
 Tres secciones centralizan decisiones que en Maven repartirías entre el *parent POM* y plugins:
 
 1. [`[workspace.package]`](../../Cargo.toml#L5-L10 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
-2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L17 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
-3. [`[workspace.lints]`](../../Cargo.toml#L19-L23 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L25-L30 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L12-L13 "[lints]").
+2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L20 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
+3. [`[workspace.lints]`](../../Cargo.toml#L22-L26 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L28-L33 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L17-L18 "[lints]").
 
 > [!IMPORTANT]
 > **`unsafe_code = "forbid"`.** Rust tiene un subconjunto `unsafe` que permite desreferenciar punteros crudos o llamar a C, y en el que el compilador deja de comprobar ciertas garantías de memoria. Java no tiene nada comparable (lo más cercano sería `sun.misc.Unsafe`). Taquilla no lo necesita: todo el proyecto se escribe en Rust *seguro*, y el *lint* lo convierte en error de compilación.
@@ -99,7 +99,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 
 ## Perfiles de compilación
 
-`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L32-L38 "[profile.release]"):
+`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L35-L41 "[profile.release]"):
 
 | Opción | Efecto | Coste |
 |--------|--------|-------|
@@ -109,7 +109,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 | `panic = "abort"` | Un pánico termina el proceso sin desenrollar la pila | No se puede capturar un pánico |
 | `strip = true` | Elimina símbolos del binario | Trazas de fallo menos legibles |
 
-Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L40-L42 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
+Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L43-L45 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
 
 > [!IMPORTANT]
 > **No hay JIT ni calentamiento.** En Java, el rendimiento depende de lo que el JIT haya optimizado en ejecución. En Rust, todo se decide al compilar: el binario rinde igual en la primera petición que en la millonésima, y el perfil de compilación es tu principal palanca.
@@ -123,7 +123,7 @@ Una **edición** (2015, 2018, 2021, 2024) es un conjunto de reglas de sintaxis q
 
 ## Tu primer código
 
-El dominio expone [`version()`](../../crates/domain/src/lib.rs#L8-L19 "pub const fn version"):
+El dominio expone [`version()`](../../crates/domain/src/lib.rs#L9-L20 "pub const fn version"):
 
 ```rust
 pub const fn version() -> &'static str {
@@ -178,7 +178,7 @@ Observa también `{titulo}`: desde Rust 2021 la macro puede capturar variables p
 
 La función `version` tiene dos tests:
 
-- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L26-L34 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
+- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L27-L35 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
 - Un **doctest**: el bloque de código del comentario `///` se compila y ejecuta como test. La documentación no puede quedarse desfasada sin que `cargo test` falle.
 
 ```compare

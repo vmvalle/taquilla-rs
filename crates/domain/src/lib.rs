@@ -1,6 +1,7 @@
 //! Taquilla domain: pure types and business rules, without I/O.
 
 pub mod booking;
+pub mod error;
 pub mod show;
 pub mod text;
 pub mod typestate;

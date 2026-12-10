@@ -118,7 +118,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 ```
 
 - No copia las líneas: solo las lee a través del préstamo.
-- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L248-L252 "fn total_of_a_sub_slice").
+- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L249-L253 "fn total_of_a_sub_slice").
 - `iter().map(...).sum()` no crea colecciones intermedias. Los iteradores se ven a fondo en el capítulo 06.
 
 > [!TIP]
@@ -184,14 +184,14 @@ fn main() {
 }
 ```
 
-Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L339-L354 "fn pay_keeps_id_and_lines") comparando punteros.
+Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L340-L355 "fn pay_keeps_id_and_lines") comparando punteros.
 
 > [!IMPORTANT]
 > **Transiciones de estado que el compilador hace cumplir.** Consumir `self` convierte un error de lógica («pagar dos veces») en un error de compilación. Es el germen del patrón *typestate*, que exploraremos en el capítulo 03. En Java tendrías que comprobar un campo `estado` en ejecución y lanzar una excepción.
 
 ## Errores provocados a propósito
 
-El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L21-L24 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
+El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L22-L25 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
 
 ## Pruébalo tú
 

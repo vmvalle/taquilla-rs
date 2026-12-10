@@ -39,6 +39,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, Cargo, workspaces, ediciones | esqueleto del repositorio |
 | 02 | [Ownership y borrowing](02-ownership-borrowing.md) | move, préstamos, slices | totales sin copias, pago por movimiento |
 | 03 | [Structs, enums y pattern matching](03-structs-enums-dominio.md) | tipos algebraicos, `match`, `Option`, *typestate* | modelo de espectáculos y ciclo de vida de la reserva |
+| 04 | [Gestión de errores](04-errores.md) | `Result`, `?`, `thiserror`, `anyhow` | `BookingError` y validaciones |
 
 Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md).
 
