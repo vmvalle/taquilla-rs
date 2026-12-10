@@ -25,6 +25,8 @@ pub struct Context<'a> {
     pub rev: &'a str,
     /// Directory (relative to the root) whose Markdown files become pages.
     pub pages_dir: &'a Path,
+    /// The operations guides, published as `guia-*.html`.
+    pub guides_dir: &'a Path,
 }
 
 /// One entry of the table of contents.
@@ -368,6 +370,24 @@ fn flush_section(sections: &mut Vec<SearchSection>, section: &mut SearchSection)
     section.text.clear();
 }
 
+/// Name of the page generated for a guide: `docs/guia/01-x.md` becomes
+/// `guia-01-x.html`, and its `README.md`, `guia.html`.
+pub fn guide_file(stem: &str) -> String {
+    if stem == "README" {
+        "guia".to_owned()
+    } else {
+        format!("guia-{stem}")
+    }
+}
+
+/// The id this site gives to a heading, from the fragment GitHub uses for
+/// it. GitHub keeps accents, underscores and doubled hyphens
+/// (`#métricas--aforo`); [`slugify`] folds them (`metricas-aforo`). Applying
+/// it to the fragment lets one Markdown link work in both places.
+fn heading_anchor(fragment: &str) -> String {
+    slugify(fragment)
+}
+
 /// Rewrites a link destination for the website. Returns the new URL and, for
 /// code links with a line range, the index of the embedded snippet.
 fn rewrite_link(
@@ -377,6 +397,10 @@ fn rewrite_link(
     snippets: &mut String,
     snippet_count: &mut usize,
 ) -> (String, Option<usize>) {
+    // A heading of the same page.
+    if let Some(heading) = dest.strip_prefix('#') {
+        return (format!("#{}", heading_anchor(heading)), None);
+    }
     if !is_local(dest) {
         return (dest.to_owned(), None);
     }
@@ -386,18 +410,26 @@ fn rewrite_link(
     let fragment = dest.split_once('#').map(|(_, f)| f);
     let rel_str = rel.to_string_lossy().replace('\\', "/");
 
-    // Pages of the course link to each other inside the website.
-    if rel.extension().is_some_and(|e| e == "md") && rel.parent() == Some(ctx.pages_dir) {
+    // Pages of the course and the guides link to each other inside the website.
+    if rel.extension().is_some_and(|e| e == "md") {
         let stem = rel.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-        let file = if stem == "README" {
-            "index".to_owned()
+        let file = if rel.parent() == Some(ctx.pages_dir) {
+            Some(if stem == "README" {
+                "index".to_owned()
+            } else {
+                stem.to_owned()
+            })
+        } else if rel.parent() == Some(ctx.guides_dir) {
+            Some(guide_file(stem))
         } else {
-            stem.to_owned()
+            None
         };
-        return match fragment {
-            Some(f) => (format!("{file}.html#{f}"), None),
-            None => (format!("{file}.html"), None),
-        };
+        if let Some(file) = file {
+            return match fragment {
+                Some(f) => (format!("{file}.html#{}", heading_anchor(f)), None),
+                None => (format!("{file}.html"), None),
+            };
+        }
     }
 
     let full = ctx.root.join(&rel);
@@ -611,6 +643,40 @@ mod tests {
         let html = render_compare("--- java\nint a = 1;\n--- rust\nlet a = 1;\n");
         assert!(html.contains("pane-java") && html.contains("pane-rust"));
         assert!(html.contains("let a = 1;"));
+    }
+
+    #[test]
+    fn links_between_course_and_guides_stay_inside_the_site() {
+        let ctx = Context {
+            root: Path::new("."),
+            repo: "https://example.com/repo",
+            rev: "abc",
+            pages_dir: Path::new("docs/curso"),
+            guides_dir: Path::new("docs/guia"),
+        };
+        let rewrite = |from: &str, dest: &str| {
+            rewrite_link(&ctx, Path::new(from), dest, &mut String::new(), &mut 0).0
+        };
+        let chapter = "./docs/curso/16-x.md";
+        let guide = "./docs/guia/05-y.md";
+        assert_eq!(rewrite(chapter, "../guia/05-y.md"), "guia-05-y.html");
+        assert_eq!(rewrite(chapter, "../guia/README.md"), "guia.html");
+        assert_eq!(rewrite(guide, "../curso/16-x.md"), "16-x.html");
+        assert_eq!(rewrite(guide, "../curso/README.md"), "index.html");
+        assert_eq!(rewrite(guide, "01-z.md"), "guia-01-z.html");
+        // Fragments written the way GitHub slugs headings.
+        assert_eq!(
+            rewrite(guide, "04-w.md#b-apertura-de-venta-aceptadas--aforo"),
+            "guia-04-w.html#b-apertura-de-venta-aceptadas-aforo"
+        );
+        assert_eq!(
+            rewrite(guide, "#métricas-con-prometheus"),
+            "#metricas-con-prometheus"
+        );
+        assert_eq!(
+            rewrite(guide, "#por-su-correlation_id"),
+            "#por-su-correlation-id"
+        );
     }
 
     #[test]

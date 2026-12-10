@@ -206,6 +206,9 @@ La lectura honesta: en peticiones por segundo del listado **gana Java**, porque 
 
 ## Pruébalo tú
 
+> [!TIP]
+> Las guías de [pruebas de carga](../guia/04-pruebas-de-carga.md) y de [monitorización y rendimiento](../guia/05-monitorizacion.md) explican cómo repetir cada medida de este capítulo y cómo leer su salida, incluida una apertura de venta con la saga completa.
+
 ```bash
 git switch feature/m17-performance
 cargo bench -p taquilla-domain --bench domain
