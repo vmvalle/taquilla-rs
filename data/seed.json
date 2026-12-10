@@ -1,4 +1,274 @@
 [
-  { "title": "Noche de jazz", "kind": "concert", "city": "Madrid", "venue": "Sala Clamores" },
-  { "title": "Final de copa", "kind": "sports", "city": "Sevilla", "venue": "Estadio La Cartuja" }
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000001",
+    "title": "Noche de jazz",
+    "kind": "concert",
+    "city": "Madrid",
+    "venue": "Sala Clamores",
+    "description": "Cuarteto de jazz con invitados sorpresa.",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000001",
+        "starts_at": "2027-03-14T20:00:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "floor", "capacity": 300, "price": 3500 },
+            { "name": "balcony", "capacity": 80, "price": 5000 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000002",
+    "title": "Rock en el Palacio",
+    "kind": "concert",
+    "city": "Madrid",
+    "venue": "WiZink Center",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000002",
+        "starts_at": "2027-04-02T19:30:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "floor", "capacity": 9000, "price": 4500 },
+            { "name": "stand", "capacity": 6000, "price": 6500 }
+          ]
+        }
+      },
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000003",
+        "starts_at": "2027-04-03T19:30:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "floor", "capacity": 9000, "price": 4500 },
+            { "name": "stand", "capacity": 6000, "price": 6500 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000003",
+    "title": "Orquesta de cámara",
+    "kind": "concert",
+    "city": "Barcelona",
+    "venue": "Palau de la Música",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000004",
+        "starts_at": "2027-05-10T18:00:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "stalls", "capacity": 1200, "price": 4000 },
+            { "name": "amphitheatre", "capacity": 800, "price": 2500 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000004",
+    "title": "Flamenco de madrugada",
+    "kind": "concert",
+    "city": "Sevilla",
+    "venue": "Teatro Central",
+    "description": "Cante y baile hasta el amanecer.",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000005",
+        "starts_at": "2027-06-20T21:30:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "stalls", "capacity": 500, "price": 3000 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000005",
+    "title": "Final de copa",
+    "kind": "sports",
+    "city": "Sevilla",
+    "venue": "Estadio La Cartuja",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000006",
+        "starts_at": "2027-04-24T19:00:00Z",
+        "capacity": {
+          "type": "general",
+          "layout": { "capacity": 57000 }
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000006",
+    "title": "Derbi de baloncesto",
+    "kind": "sports",
+    "city": "Madrid",
+    "venue": "Palacio de los Deportes",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000007",
+        "starts_at": "2027-03-21T17:00:00Z",
+        "capacity": {
+          "type": "zones",
+          "layout": [
+            { "name": "court", "capacity": 400, "price": 12000 },
+            { "name": "stand", "capacity": 14000, "price": 3500 }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000007",
+    "title": "Clásico de balonmano",
+    "kind": "sports",
+    "city": "Barcelona",
+    "venue": "Palau Blaugrana",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000008",
+        "starts_at": "2027-02-28T18:30:00Z",
+        "capacity": {
+          "type": "general",
+          "layout": { "capacity": 7500 }
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000008",
+    "title": "Maratón popular",
+    "kind": "sports",
+    "city": "Barcelona",
+    "venue": "Avinguda de la Reina Maria Cristina",
+    "description": "Salida y meta junto a la Fuente Mágica.",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000009",
+        "starts_at": "2027-03-07T08:00:00Z",
+        "capacity": {
+          "type": "general",
+          "layout": { "capacity": 20000 }
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000009",
+    "title": "Estreno: El viaje",
+    "kind": "cinema",
+    "city": "Madrid",
+    "venue": "Cines Callao, sala 1",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000010",
+        "starts_at": "2027-02-12T18:00:00Z",
+        "capacity": {
+          "type": "seats",
+          "layout": [
+            [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10],
+            [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [2, 10],
+            [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7], [3, 8], [3, 9], [3, 10],
+            [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], [4, 7], [4, 8], [4, 9], [4, 10],
+            [5, 1], [5, 2], [5, 3], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9], [5, 10],
+            [6, 1], [6, 2], [6, 3], [6, 4], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [6, 10]
+          ]
+        }
+      },
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000011",
+        "starts_at": "2027-02-12T21:00:00Z",
+        "capacity": {
+          "type": "seats",
+          "layout": [
+            [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9], [1, 10],
+            [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8], [2, 9], [2, 10],
+            [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7], [3, 8], [3, 9], [3, 10],
+            [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], [4, 7], [4, 8], [4, 9], [4, 10],
+            [5, 1], [5, 2], [5, 3], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8], [5, 9], [5, 10],
+            [6, 1], [6, 2], [6, 3], [6, 4], [6, 5], [6, 6], [6, 7], [6, 8], [6, 9], [6, 10]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000010",
+    "title": "Ciclo de cine negro",
+    "kind": "cinema",
+    "city": "Barcelona",
+    "venue": "Filmoteca de Catalunya",
+    "description": "Tres clásicos en versión original.",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000012",
+        "starts_at": "2027-02-19T19:00:00Z",
+        "capacity": {
+          "type": "seats",
+          "layout": [
+            [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8],
+            [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8],
+            [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7], [3, 8],
+            [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], [4, 7], [4, 8],
+            [5, 1], [5, 2], [5, 3], [5, 4], [5, 5], [5, 6], [5, 7], [5, 8]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000011",
+    "title": "Noche de terror",
+    "kind": "cinema",
+    "city": "Sevilla",
+    "venue": "Cines Avenida, sala 5",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000013",
+        "starts_at": "2027-10-31T22:00:00Z",
+        "capacity": {
+          "type": "seats",
+          "layout": [
+            [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [1, 8],
+            [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8],
+            [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], [3, 7], [3, 8],
+            [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], [4, 7], [4, 8]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "id": "5b0f6a1e-0000-4000-8000-000000000012",
+    "title": "Documental: El mar",
+    "kind": "cinema",
+    "city": "Madrid",
+    "venue": "Cineteca Matadero",
+    "sessions": [
+      {
+        "id": "9c3d2b7a-0000-4000-8000-000000000014",
+        "starts_at": "2027-05-15T17:30:00Z",
+        "capacity": {
+          "type": "seats",
+          "layout": [
+            [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6],
+            [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6],
+            [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6],
+            [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6],
+            [5, 1], [5, 2], [5, 3], [5, 4], [5, 5], [5, 6]
+          ]
+        }
+      }
+    ]
+  }
 ]

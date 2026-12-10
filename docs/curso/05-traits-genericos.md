@@ -43,14 +43,14 @@ fn main() {
 }
 ```
 
-Cada identificador es un struct de una sola tupla con el `Uuid` **privado**. Se construye con [`from_uuid`](../../crates/domain/src/ids.rs#L21-L25 "pub const fn from_uuid") o con `From<Uuid>`, se imprime con `Display` y se lee de un texto con `FromStr`. El test [`newtypes_cost_nothing`](../../crates/domain/src/ids.rs#L79-L83 "fn newtypes_cost_nothing") comprueba que un `BookingId` ocupa exactamente lo mismo que un `Uuid`.
+Cada identificador es un struct de una sola tupla con el `Uuid` **privado**. Se construye con [`from_uuid`](../../crates/domain/src/ids.rs#L26-L30 "pub const fn from_uuid") o con `From<Uuid>`, se imprime con `Display` y se lee de un texto con `FromStr`. El test [`newtypes_cost_nothing`](../../crates/domain/src/ids.rs#L84-L88 "fn newtypes_cost_nothing") comprueba que un `BookingId` ocupa exactamente lo mismo que un `Uuid`.
 
 > [!IMPORTANT]
 > **Abstracciones de coste cero.** En Java, `record BookingId(UUID value)` es un objeto más en el montón, con su cabecera y una indirección. En Rust, un newtype desaparece al compilar: tiene el tamaño y la representación del valor que envuelve, y los métodos se *inlinean*. Ganas seguridad de tipos sin pagar nada en ejecución.
 
 ### Una macro para no repetirse
 
-Tres identificadores con las mismas cinco implementaciones serían ~120 líneas casi idénticas. La macro [`id_type!`](../../crates/domain/src/ids.rs#L12-L60 "macro_rules! id_type") las genera:
+Tres identificadores con las mismas cinco implementaciones serían ~120 líneas casi idénticas. La macro [`id_type!`](../../crates/domain/src/ids.rs#L13-L65 "macro_rules! id_type") las genera:
 
 ```rust
 id_type!(
@@ -64,7 +64,7 @@ id_type!(
 
 ## Dinero sin coma flotante
 
-[`Money`](../../crates/domain/src/money.rs#L8-L15 "pub struct Money") guarda céntimos en un `i64` privado. Nunca `f64`: `0.1 + 0.2 != 0.3` en binario, y los errores de redondeo se acumulan.
+[`Money`](../../crates/domain/src/money.rs#L10-L24 "pub struct Money") guarda céntimos en un `i64` privado. Nunca `f64`: `0.1 + 0.2 != 0.3` en binario, y los errores de redondeo se acumulan.
 
 ```rust,run
 fn main() {
@@ -79,11 +79,11 @@ fn main() {
 
 | Trait / método | Qué habilita |
 |----------------|--------------|
-| [`Add`](../../crates/domain/src/money.rs#L77-L88 "impl Add for Money") | `a + b`. Desbordar un `i64` de céntimos es un bug, así que hace `panic` en cualquier perfil en lugar de dar la vuelta en silencio |
-| [`Sum`](../../crates/domain/src/money.rs#L90-L95 "impl Sum for Money") | `iter.sum::<Money>()` |
-| [`Display`](../../crates/domain/src/money.rs#L97-L104 "impl fmt::Display for Money") | `format!("{m}")` → `45.05 EUR`, formateado con enteros |
-| [`checked_mul`](../../crates/domain/src/money.rs#L33-L43 "pub fn checked_mul"), `checked_add` | Aritmética que devuelve `None` al desbordar, para datos no confiables |
-| [`percent_bp`](../../crates/domain/src/money.rs#L54-L74 "pub fn percent_bp") | Porcentajes en **puntos básicos** (10 000 = 100 %), con un intermedio de 128 bits y redondeo explícito |
+| [`Add`](../../crates/domain/src/money.rs#L86-L97 "impl Add for Money") | `a + b`. Desbordar un `i64` de céntimos es un bug, así que hace `panic` en cualquier perfil en lugar de dar la vuelta en silencio |
+| [`Sum`](../../crates/domain/src/money.rs#L99-L104 "impl Sum for Money") | `iter.sum::<Money>()` |
+| [`Display`](../../crates/domain/src/money.rs#L106-L113 "impl fmt::Display for Money") | `format!("{m}")` → `45.05 EUR`, formateado con enteros |
+| [`checked_mul`](../../crates/domain/src/money.rs#L42-L52 "pub fn checked_mul"), `checked_add` | Aritmética que devuelve `None` al desbordar, para datos no confiables |
+| [`percent_bp`](../../crates/domain/src/money.rs#L63-L83 "pub fn percent_bp") | Porcentajes en **puntos básicos** (10 000 = 100 %), con un intermedio de 128 bits y redondeo explícito |
 
 No hay `Mul<f64>` ni `Div`: si un tipo no debe dividirse, no se implementa, y la operación no compila. En Java no puedes sobrecargar operadores, así que acabas con `a.add(b)` y sin poder impedir `a.getValue() * 1.21`.
 
@@ -171,7 +171,7 @@ Detalles que conviene entender:
 
 - [`insert`](../../crates/domain/src/repository.rs#L42-L51 "fn insert @2") usa la **API `entry`**: busca la clave una sola vez y decide si insertar. En Java harías `containsKey` + `put` (dos búsquedas) o `putIfAbsent`.
 - [`find`](../../crates/domain/src/repository.rs#L53-L55 "fn find @2") devuelve `Option<&Show>`: un préstamo del repositorio, sin copiar el espectáculo.
-- [`publish`](../../crates/domain/src/repository.rs#L69-L93 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
+- [`publish`](../../crates/domain/src/repository.rs#L69-L91 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
 
 ## La regla de coherencia
 
@@ -272,4 +272,4 @@ Experimentos:
 
 ---
 
-Anterior: [04 · Gestión de errores](04-errores.md) · [Índice](README.md) · Siguiente: 06 · Colecciones, iteradores y serde
+Anterior: [04 · Gestión de errores](04-errores.md) · [Índice](README.md) · Siguiente: [06 · Colecciones, iteradores y serde](06-colecciones-serde.md)

@@ -72,6 +72,16 @@ pub fn locate(source: &str, title: &str) -> Option<LineRange> {
             || prev.starts_with("--")
         {
             start -= 1;
+        } else if prev.starts_with(")]") {
+            // End of an attribute split over several lines, such as a long
+            // `#[derive(\n    A, B,\n)]`: include it up to its `#[` line.
+            match (0..start - 1)
+                .rev()
+                .find(|&i| lines[i].trim_start().starts_with("#["))
+            {
+                Some(open) => start = open,
+                None => break,
+            }
         } else {
             break;
         }
@@ -80,12 +90,13 @@ pub fn locate(source: &str, title: &str) -> Option<LineRange> {
     let mut depth: i64 = 0;
     let mut opened = false;
     let mut end = idx;
+    let mut lexer = Lexer::default();
     for (i, line) in lines.iter().enumerate().skip(idx) {
         if i > idx && !opened && line.trim().is_empty() {
             end = i - 1;
             break;
         }
-        depth += bracket_delta(line);
+        depth += lexer.bracket_delta(line);
         end = i;
         if depth > 0 {
             opened = true;
@@ -108,34 +119,63 @@ pub fn locate(source: &str, title: &str) -> Option<LineRange> {
     })
 }
 
-/// Net count of opening minus closing brackets, ignoring string literals,
-/// char literals that are brackets, and `//` comments.
-fn bracket_delta(line: &str) -> i64 {
-    let bytes = line.as_bytes();
-    let mut delta = 0;
-    let mut i = 0;
-    let mut in_string = false;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if in_string {
-            match b {
-                b'\\' => i += 1,
-                b'"' => in_string = false,
-                _ => {}
+/// Where the scanner is between lines: string literals, including raw
+/// strings such as `r#"{ ... }"#`, can span several lines, and brackets
+/// inside them do not count.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Lexer {
+    #[default]
+    Code,
+    Str,
+    /// Inside `r#..#"`, closed by `"` followed by that many `#`.
+    RawStr(usize),
+}
+
+impl Lexer {
+    /// Net count of opening minus closing brackets in `line`, ignoring string
+    /// literals, char literals that are brackets, and `//` comments.
+    fn bracket_delta(&mut self, line: &str) -> i64 {
+        let bytes = line.as_bytes();
+        let mut delta = 0;
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i];
+            match *self {
+                Lexer::Str => match b {
+                    b'\\' => i += 1,
+                    b'"' => *self = Lexer::Code,
+                    _ => {}
+                },
+                Lexer::RawStr(hashes) => {
+                    if b == b'"'
+                        && bytes[i + 1..].iter().take_while(|&&c| c == b'#').count() >= hashes
+                    {
+                        *self = Lexer::Code;
+                        i += hashes;
+                    }
+                }
+                Lexer::Code => match b {
+                    b'r' if matches!(bytes.get(i + 1), Some(b'"' | b'#'))
+                        && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric()) =>
+                    {
+                        let hashes = bytes[i + 1..].iter().take_while(|&&c| c == b'#').count();
+                        if bytes.get(i + 1 + hashes) == Some(&b'"') {
+                            *self = Lexer::RawStr(hashes);
+                            i += 1 + hashes;
+                        }
+                    }
+                    b'"' => *self = Lexer::Str,
+                    b'/' if bytes.get(i + 1) == Some(&b'/') => break,
+                    b'\'' if bytes.get(i + 2) == Some(&b'\'') => i += 2,
+                    b'{' | b'(' | b'[' => delta += 1,
+                    b'}' | b')' | b']' => delta -= 1,
+                    _ => {}
+                },
             }
-        } else {
-            match b {
-                b'"' => in_string = true,
-                b'/' if bytes.get(i + 1) == Some(&b'/') => break,
-                b'\'' if bytes.get(i + 2) == Some(&b'\'') => i += 2,
-                b'{' | b'(' | b'[' => delta += 1,
-                b'}' | b')' | b']' => delta -= 1,
-                _ => {}
-            }
+            i += 1;
         }
-        i += 1;
+        delta
     }
-    delta
 }
 
 /// One inline link found in a Markdown document.
@@ -383,6 +423,16 @@ impl Money {
             locate(SOURCE, "impl Money"),
             Some(LineRange { start: 11, end: 16 })
         );
+    }
+
+    #[test]
+    fn spans_multi_line_raw_strings_and_attributes() {
+        let src = "#[derive(\n    Debug,\n)]\n#[serde(transparent)]\npub struct M {\n    c: i64,\n}\n\n#[test]\nfn t() {\n    let j = r#\"{\n  \"a\": 1\n}\"#;\n    assert!(j.len() > 0);\n}\nfn after() {}\n";
+        assert_eq!(
+            locate(src, "pub struct M"),
+            Some(LineRange { start: 1, end: 7 })
+        );
+        assert_eq!(locate(src, "fn t()"), Some(LineRange { start: 9, end: 15 }));
     }
 
     #[test]

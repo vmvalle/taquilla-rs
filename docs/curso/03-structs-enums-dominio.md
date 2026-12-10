@@ -28,7 +28,7 @@
 
 ## Structs y `derive`
 
-Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L80-L87 "pub struct Show") es un struct con nombre de campos, como un `record`:
+Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L108-L123 "pub struct Show") es un struct con nombre de campos, como un `record`:
 
 ```compare
 --- java
@@ -45,6 +45,9 @@ pub struct Show {
 }
 ```
 
+> [!NOTE]
+> **Así evolucionó.** En el [capítulo 06](06-colecciones-serde.md) `Show` gana un identificador, una descripción opcional, sus sesiones y los derivados `Serialize`/`Deserialize` para leerse desde JSON. El enlace de arriba apunta siempre a la versión actual.
+
 `#[derive(...)]` genera implementaciones de traits estándar en compilación. Los más habituales:
 
 | Trait | Qué aporta | Equivalente en Java |
@@ -58,7 +61,7 @@ pub struct Show {
 
 No siempre se puede derivar:
 
-- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L22-L27 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
+- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L27-L37 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
 - `Eq` exige igualdad total. Un struct con un `f64` solo puede ser `PartialEq`, porque `NaN != NaN`.
 
 ```rust,compile_fail
@@ -70,11 +73,11 @@ fn main() {}
 ```
 
 > [!TIP]
-> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L135-L138 "fn seat_is_two_bytes") lo confirma.
+> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L174-L177 "fn seat_is_two_bytes") lo confirma.
 
 ## Enums con datos
 
-[`ShowKind`](../../crates/domain/src/show.rs#L5-L12 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L29-L42 "pub enum Capacity"):
+[`ShowKind`](../../crates/domain/src/show.rs#L9-L17 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L51-L70 "pub enum Capacity"):
 
 ```rust
 pub enum Capacity {
@@ -106,7 +109,7 @@ pub enum Capacity {
 
 ## `match` exhaustivo
 
-[`Capacity::total`](../../crates/domain/src/show.rs#L45-L66 "pub fn total") calcula el aforo con un `match`:
+[`Capacity::total`](../../crates/domain/src/show.rs#L73-L94 "pub fn total") calcula el aforo con un `match`:
 
 ```rust
 pub fn total(&self) -> u32 {
@@ -141,7 +144,7 @@ fn main() {}
 
 Cuando solo interesa una variante, `match` es demasiado largo:
 
-- [`Capacity::zone`](../../crates/domain/src/show.rs#L68-L77 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
+- [`Capacity::zone`](../../crates/domain/src/show.rs#L96-L105 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
 - [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L176-L181 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
 - `if let Some(z) = capacity.zone("floor") { ... }` ejecuta el bloque solo si hay valor.
 
@@ -186,7 +189,7 @@ Decisiones que merece la pena mirar:
 - El campo `status` de [`Booking`](../../crates/domain/src/booking.rs#L148-L157 "pub struct Booking {") es **privado**. Desde fuera del módulo solo se puede leer con [`status()`](../../crates/domain/src/booking.rs#L170-L174 "pub fn status") y cambiar con las transiciones. Un estado inválido no se puede escribir a mano. (La visibilidad se estudia en el capítulo 07).
 - [`InvalidTransition`](../../crates/domain/src/booking.rs#L140-L146 "pub struct InvalidTransition") guarda los nombres como `&'static str` obtenidos de [`BookingStatus::name`](../../crates/domain/src/booking.rs#L100-L111 "pub const fn name"). El plan original usaba `format!("{:?}", estado)`, que reserva memoria en cada error; los literales cuestan cero.
 - `cancel(reason: impl Into<String>)` acepta tanto `&str` como `String`. Si quien llama ya tiene un `String`, se mueve sin copiar.
-- `is_overdue(now)` recibe la hora como parámetro en lugar de llamar a `Utc::now()`. Los tests controlan el reloj, y además el dominio no depende del reloj del sistema: `chrono` se usa [sin la característica `clock`](../../Cargo.toml#L16-L22 "chrono = ").
+- `is_overdue(now)` recibe la hora como parámetro en lugar de llamar a `Utc::now()`. Los tests controlan el reloj, y además el dominio no depende del reloj del sistema: `chrono` se usa [sin la característica `clock`](../../Cargo.toml#L16-L23 "chrono = ").
 
 El test [`transition_table`](../../crates/domain/src/booking.rs#L284-L326 "fn transition_table") recorre las 25 celdas de la tabla (5 estados de origen por 5 de destino) y comprueba también que, tras un error, el estado no cambia.
 

@@ -5,11 +5,20 @@ use std::fmt;
 use std::iter::Sum;
 use std::ops::Add;
 
+use serde::{Deserialize, Serialize};
+
 /// An amount in euro cents. Single currency, for simplicity.
 ///
 /// The field is private: the only ways to build a `Money` are the
 /// constructors below, and the only arithmetic is the one implemented here.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+///
+/// In JSON it is a plain integer of cents (`4500`), thanks to
+/// `#[serde(transparent)]`: never a decimal number that a client could
+/// round wrongly.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
 pub struct Money {
     cents: i64,
 }
