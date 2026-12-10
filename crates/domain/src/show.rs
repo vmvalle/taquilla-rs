@@ -1,7 +1,10 @@
 //! Shows, sessions and capacity: what Taquilla sells.
 
+use std::str::FromStr;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
 
 use crate::ids::{SessionId, ShowId};
 use crate::money::Money;
@@ -17,6 +20,38 @@ pub enum ShowKind {
     Sports,
     /// Film: fixed price.
     Cinema,
+}
+
+impl ShowKind {
+    /// Every kind, in a fixed order.
+    pub const ALL: [Self; 3] = [Self::Concert, Self::Sports, Self::Cinema];
+
+    /// The name used in JSON and in search queries.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Concert => "concert",
+            Self::Sports => "sports",
+            Self::Cinema => "cinema",
+        }
+    }
+}
+
+/// A kind name that is not `concert`, `sports` or `cinema`.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+#[error("unknown show kind {0:?} (expected concert, sports or cinema)")]
+pub struct UnknownKind(pub String);
+
+impl FromStr for ShowKind {
+    type Err = UnknownKind;
+
+    /// Case-insensitive: `"Concert"` and `"CONCERT"` are accepted.
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str().eq_ignore_ascii_case(name))
+            .ok_or_else(|| UnknownKind(name.to_owned()))
+    }
 }
 
 /// A zone of a venue with its own capacity and base price.
@@ -232,6 +267,22 @@ mod tests {
         assert!(!json.contains("description"), "None is not written");
         assert_eq!(serde_json::from_str::<Show>(&json)?, show);
         Ok(())
+    }
+
+    #[test]
+    fn kinds_parse_from_their_names() {
+        for kind in ShowKind::ALL {
+            assert_eq!(kind.as_str().to_uppercase().parse(), Ok(kind));
+            // The JSON name and the query name are the same.
+            assert_eq!(
+                serde_json::to_string(&kind).unwrap(),
+                format!("\"{}\"", kind.as_str())
+            );
+        }
+        assert_eq!(
+            "opera".parse::<ShowKind>(),
+            Err(UnknownKind("opera".to_owned()))
+        );
     }
 
     #[test]

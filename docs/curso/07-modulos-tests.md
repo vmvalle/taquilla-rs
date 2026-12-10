@@ -90,7 +90,7 @@ Los campos privados son la herramienta más potente: [`Money`](../../crates/doma
 
 Ejemplos de cada nivel en Taquilla:
 
-- **Privado:** [`SearchKey`](../../crates/domain/src/catalog.rs#L43-L49 "struct SearchKey") es un detalle de implementación del catálogo.
+- **Privado:** [`SearchKey`](../../crates/domain/src/catalog.rs#L44-L50 "struct SearchKey") es un detalle de implementación del catálogo.
 - **`pub(crate)`:** [`search_key`](../../crates/domain/src/text.rs#L43-L50 "pub(crate) fn search_key") la usa el catálogo, pero no forma parte de la API: puede cambiar sin romper a nadie fuera del crate.
 - **`pub` en un módulo privado:** el *trait* [`Sealed`](../../crates/domain/src/typestate.rs#L27-L30 "mod sealed") es `pub` para poder usarlo como supertrait, pero vive en un módulo privado. Nadie fuera puede nombrarlo, así que nadie puede añadir estados nuevos a la reserva. Es el patrón *sealed trait*, el equivalente a `sealed interface` de Java 17.
 
@@ -99,7 +99,7 @@ Ejemplos de cada nivel en Taquilla:
 
 ## Una API pública pequeña: la fachada
 
-[`lib.rs`](../../crates/domain/src/lib.rs#L23-L43 "// Private modules .. pub use repository::") decide qué ve quien usa el crate:
+[`lib.rs`](../../crates/domain/src/lib.rs#L23-L44 "// Private modules .. pub use repository::") decide qué ve quien usa el crate:
 
 ```rust
 mod error;      // privados: solo se ve lo que se reexporta
@@ -145,7 +145,7 @@ Rust tiene dos tipos de comentario de documentación:
 Los bloques de código de la documentación **se compilan y ejecutan** con `cargo test`. Ejemplos en Taquilla:
 
 - La [documentación del crate](../../crates/domain/src/lib.rs#L1-L17 "//! Taquilla domain") muestra la fachada en uso.
-- [`page`](../../crates/domain/src/catalog.rs#L230-L248 "pub fn page<T>") documenta los casos límite.
+- [`page`](../../crates/domain/src/catalog.rs#L253-L271 "pub fn page<T>") documenta los casos límite.
 - [`reserve`](../../crates/domain/src/error.rs#L74-L96 "pub fn reserve") muestra el éxito y el error.
 - Los [errores de ownership provocados](errores-ownership.md) son una página de este curso incluida como documentación con `#[doc = include_str!(...)]`: cada ejemplo `compile_fail` debe fallar **con el código de error documentado**, o el test falla.
 
@@ -304,4 +304,4 @@ Experimentos:
 
 ---
 
-Anterior: [06 · Colecciones, iteradores y serde](06-colecciones-serde.md) · [Índice](README.md) · Siguiente: 08 · Lifetimes y estado compartido
+Anterior: [06 · Colecciones, iteradores y serde](06-colecciones-serde.md) · [Índice](README.md) · Siguiente: [08 · Lifetimes y estado compartido](08-lifetimes-estado-compartido.md)

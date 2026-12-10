@@ -43,8 +43,9 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 05 | [Traits y genéricos](05-traits-genericos.md) | traits, genéricos, `dyn`, newtypes, `From`, coherencia, `macro_rules!` | `Money`, ids, `PricingPolicy`, `ShowRepository` |
 | 06 | [Colecciones, iteradores y serde](06-colecciones-serde.md) | `Vec`, `HashMap`, iteradores, closures, `serde` | `Catalog`, búsqueda, `seed.json` |
 | 07 | [Módulos, tests y documentación](07-modulos-tests.md) | módulos, visibilidad, doctests, tests de integración, Clippy, CI | fachada de `taquilla-domain`, `booking_flow` |
+| 08 | [Lifetimes y estado compartido](08-lifetimes-estado-compartido.md) | lifetimes, `Cow`, `Rc`/`Arc`, `RefCell`, `Mutex`/`RwLock`, hilos | `Query<'a>`, `SharedCatalog` |
 
-Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md).
+Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md).
 
 ## Convenciones
 

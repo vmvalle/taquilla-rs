@@ -5,6 +5,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -204,6 +205,28 @@ impl Catalog {
         upcoming.sort_unstable_by_key(|(_, session)| session.starts_at);
         upcoming.truncate(limit);
         upcoming
+    }
+}
+
+/// A catalog shared by many threads: several owners (`Arc`) and many
+/// simultaneous readers or one writer (`RwLock`).
+///
+/// ```
+/// use std::sync::Arc;
+/// use taquilla_domain::catalog::{Catalog, Filter};
+///
+/// let shared = Catalog::new().into_shared();
+/// let reader = Arc::clone(&shared); // a new owner, not a copy of the catalog
+/// let handle = std::thread::spawn(move || reader.read().unwrap().len());
+/// assert_eq!(handle.join().unwrap(), 0);
+/// ```
+pub type SharedCatalog = Arc<RwLock<Catalog>>;
+
+impl Catalog {
+    /// Wraps the catalog to share it between threads.
+    #[must_use]
+    pub fn into_shared(self) -> SharedCatalog {
+        Arc::new(RwLock::new(self))
     }
 }
 
