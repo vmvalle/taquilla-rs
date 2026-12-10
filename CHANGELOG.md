@@ -8,6 +8,12 @@ Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, me
 |--------|----|-----------|
 | Revisión de rendimiento | #30 | El listado del catálogo devuelve resúmenes calculados por la base (`ShowSummary`): de 2.360 a 4.240 peticiones/s. `payments` cobra hasta 8 reservas a la vez (`Handler::concurrency`, `PAYMENTS_CONCURRENCY`): 200 cobros en 6,5 s en lugar de 47 s. El *outbox* serializa sin `serde_json::Value`. Informe de rendimiento, retrospectiva y capítulos 11, 14, 15 y 17 actualizados |
 
+## 1.3.0 · 10 de diciembre de 2026
+
+| Cambio | PR | Qué cambia |
+|--------|----|-----------|
+| Curso desde cero | #27 | Cada capítulo presenta sus conceptos y tecnologías antes de usarlos: una sección de conceptos previos con diagramas y tabla de vocabulario (Tokio, Axum, SQLx, gRPC, NATS JetStream, saga, observabilidad...), 41 diagramas nuevos y el anexo «Mapa de tecnologías» con el equivalente en Java de cada biblioteca. Solo documentación |
+
 ## 1.2.0 · 10 de diciembre de 2026
 
 | Cambio | PR | Qué cambia |

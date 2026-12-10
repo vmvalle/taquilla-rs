@@ -28,6 +28,73 @@
 | Jib, imagen con JRE (200 MB o más) | `cargo-chef` + `distroless/cc` (unos 55 MB, 9 de ellos el binario) |
 | OWASP dependency-check, license-maven-plugin | `cargo deny` |
 
+## Qué significa «listo para producción»
+
+Hasta ahora los servicios funcionan en tu máquina, contigo delante. En producción corren solos, en contenedores, varios a la vez, y cuando algo falla nadie está mirando el terminal. Este capítulo añade lo que hace falta para operar un servicio sin tocar su lógica:
+
+| Pregunta de quien lo opera | Respuesta | Sección |
+|----------------------------|-----------|---------|
+| ¿Cómo lo configuro sin recompilar? | Variables de entorno leídas a un `struct` | Configuración |
+| ¿Qué ha pasado con *esta* compra? | Logs y trazas con un identificador común | Logs y *spans* |
+| ¿Cómo va el sistema en conjunto? | Métricas | Métricas |
+| ¿Está vivo? ¿Le puedo mandar tráfico? | Sondas de salud | Salud |
+| ¿Cómo lo empaqueto y lo arranco? | Imágenes de contenedor | Imágenes |
+| ¿Son de fiar mis dependencias? | Auditoría automática | CI ampliado |
+
+### Los tres pilares de la observabilidad
+
+**Observabilidad** es poder saber qué hace un sistema por dentro mirando solo lo que emite. Emite tres tipos de señales, y cada una contesta una pregunta distinta:
+
+| Señal | Qué es | Contesta | Ejemplo | Herramienta aquí |
+|-------|--------|----------|---------|------------------|
+| **Logs** | Líneas de texto (o JSON) con lo que ocurrió | ¿Qué pasó exactamente en este caso? | `booking reserved, booking_id=…` | `tracing`, a la salida estándar |
+| **Métricas** | Números agregados a lo largo del tiempo | ¿Cuánto, con qué frecuencia, cómo de rápido? | 120 reservas/min; el 95 % tarda menos de 40 ms | `metrics` + Prometheus |
+| **Trazas** | El recorrido de una petición, con el tiempo de cada tramo | ¿Dónde se fue el tiempo? ¿Por qué servicios pasó? | `gateway` 45 ms → `booking` 38 ms → SQL 30 ms | `tracing` + OpenTelemetry + Jaeger |
+
+```mermaid
+flowchart LR
+    subgraph svc ["Cada servicio de Taquilla"]
+        code["Tu código<br/>tracing::info!, #[instrument],<br/>metrics::counter!"]
+    end
+    code -->|"logs: texto o JSON"| stdout["Salida estándar<br/>docker logs"]
+    code -->|"trazas: OTLP por gRPC"| jaeger["Jaeger :16686<br/>buscar y dibujar trazas"]
+    prom["Prometheus :9090<br/>guarda series y responde PromQL"] -->|"cada 5 s lee GET /metrics"| code
+```
+
+Fíjate en el sentido de las flechas: los logs y las trazas los **envía** el servicio; las métricas las **viene a buscar** Prometheus (modelo *pull*).
+
+Las herramientas del capítulo:
+
+| Nombre | Qué es | En Java |
+|--------|--------|---------|
+| `tracing` | La biblioteca de logs y *spans* de Rust; la usan Tokio, Axum, SQLx y Tonic | SLF4J |
+| `tracing-subscriber` | Decide qué se hace con lo que emite `tracing`: filtrar, formatear, exportar | Logback |
+| OpenTelemetry (OTel) | Un estándar abierto para trazas, métricas y logs; **OTLP** es su protocolo de envío | Lo mismo |
+| Jaeger | Un servidor que recibe trazas y las muestra en una web | Lo mismo, o Zipkin |
+| Prometheus | Una base de datos de series temporales que recoge métricas por HTTP; **PromQL** es su lenguaje de consulta | Lo mismo |
+| `metrics` | La biblioteca con la que el código registra contadores e histogramas | Micrometer |
+| Docker | Empaqueta un programa con lo que necesita en una **imagen** y lo ejecuta aislado como **contenedor** | Lo mismo |
+| Docker Compose | Arranca varios contenedores descritos en un fichero YAML | Lo mismo |
+| `cargo-chef` | Herramienta para que Docker reutilice la compilación de las dependencias | La caché de capas de Jib |
+| *distroless* | Imágenes base de Google sin shell ni gestor de paquetes: solo lo mínimo para ejecutar un binario | `distroless/java` |
+| `cargo deny` | Revisa las dependencias: vulnerabilidades conocidas, licencias y duplicados | OWASP dependency-check |
+
+### Vocabulario del capítulo
+
+| Término | Qué es |
+|---------|--------|
+| *Span* (tramo) | Un intervalo con nombre, principio, fin y campos. Los logs emitidos dentro heredan sus campos |
+| Traza | Un árbol de *spans* que describe una operación de principio a fin |
+| `correlation_id` | Un identificador que acompaña a una compra por todos los servicios, para poder buscarla |
+| Contador (*counter*) | Una métrica que solo sube: peticiones atendidas, errores |
+| *Gauge* | Una métrica que sube y baja: eventos pendientes en el *outbox* |
+| Histograma | Reparte las medidas en intervalos para calcular percentiles: duraciones |
+| Percentil (p95) | El valor por debajo del cual queda el 95 % de las medidas. Describe la experiencia de casi todos mejor que la media |
+| Cardinalidad | Cuántas combinaciones distintas de etiquetas tiene una métrica. Cada una es una serie que Prometheus guarda |
+| Sonda (*probe*) | Una petición periódica del orquestador para saber si el servicio está vivo o listo |
+| Orquestador | El sistema que arranca, vigila y reinicia contenedores: Kubernetes, o Docker Compose en pequeño |
+| Imagen multietapa | Un `Dockerfile` que compila en una imagen grande y copia solo el resultado a una pequeña |
+
 ## Configuración: un `struct`, no un `getenv` disperso
 
 Cada servicio declara lo que necesita en un `struct` y lo lee **una vez**, lo primero de `main`. Mira el de [`catalog`](../../services/catalog/src/main.rs#L31-L44 "struct Config {"): campos con valor por defecto (`#[serde(default = ...)]`), campos opcionales (`Option<Secret>`: sin base, el catálogo vive en memoria) y ninguna lectura de variables en el resto del código.
@@ -44,6 +111,15 @@ La firma es `fn from_env<T: for<'de> Deserialize<'de>>()`. Ese `for<'de>` es un 
 ## Logs y *spans*
 
 Un **evento** de log es un instante («cobro rechazado»). Un **span** es un intervalo con nombre y campos («procesando el evento `812e…` del consumidor `payments`»), que se abre, puede entrar y salir muchas veces, y se cierra. Todo evento emitido dentro de un *span* hereda sus campos.
+
+Los *spans* se anidan. Una reserva en `booking` forma un árbol como este, y cada línea de log que se escriba dentro lleva los campos de todos sus antepasados:
+
+```mermaid
+flowchart TB
+    grpc["span grpc<br/>correlation_id = demo-0001"] --> reserve["span reserve<br/>session, quantity, booking_id"]
+    reserve --> q1["evento de log: «booking reserved»<br/>hereda correlation_id, session, booking_id"]
+    reserve --> sql["consultas SQL<br/>dentro del mismo span"]
+```
 
 En Java, el MDC guarda el contexto en un `ThreadLocal`. Con código asíncrono eso falla: una tarea de Tokio puede empezar en un hilo, esperar en un `.await` y continuar en otro. En `tracing`, el *span* se ata al **futuro**, no al hilo: `.instrument(span)` lo envuelve para que el *span* entre cada vez que el futuro se sondea y salga cada vez que se suspende. Es lo que hace el consumidor de eventos en [`consumer::run`](../../crates/events/src/consumer.rs#L237-L243 "let span = tracing::info_span!("): un *span* `event` con `consumer`, `subject`, `event_id` y `correlation_id` por cada mensaje, y todo lo que ocurre al procesarlo, en cualquier crate y en cualquier hilo, sale con esos campos.
 
@@ -112,6 +188,14 @@ histogram_quantile(0.95, sum(rate(taquilla_reserve_duration_seconds_bucket[5m]))
 
 ## Salud: `/health`, `/ready` y `--health`
 
+| | `/health` (vida) | `/ready` (disponibilidad) |
+|-|------------------|---------------------------|
+| Pregunta | ¿El proceso responde? | ¿Puede atender peticiones ahora? |
+| Qué comprueba | Nada: si contesta, está vivo | PostgreSQL y NATS |
+| Si falla | El orquestador **reinicia** el contenedor | El balanceador **deja de enviarle tráfico**, sin reiniciarlo |
+| En Kubernetes | *Liveness probe* | *Readiness probe* |
+| En Spring Boot | `/actuator/health/liveness` | `/actuator/health/readiness` |
+
 [`admin`](../../crates/service/src/admin.rs#L1-L7 "//! `/health`, `/ready` and `/metrics`") separa dos preguntas que Kubernetes y Docker hacen por separado:
 
 - `/health`: ¿está vivo el proceso? Siempre 200 mientras pueda responder. Si falla, el orquestador lo **reinicia**.
@@ -124,6 +208,22 @@ Los servicios HTTP (`catalog`, `gateway`, `tickets`) montan estas rutas en su pr
 La imagen final no tiene shell, ni `curl`, ni `wget`. El *healthcheck* de Docker ejecuta el propio binario con `--health`: [`probe::exit_if_health_check`](../../crates/service/src/probe.rs#L52-L68 "pub async fn exit_if_health_check"), lo primero de `main`, pide `/ready` con una petición HTTP/1.0 escrita a mano sobre un `TcpStream` y termina con 0 o 1. `booking` usa el protocolo de salud estándar de gRPC (capítulo 13).
 
 ## Imágenes con `cargo-chef` y `distroless`
+
+Una **imagen** de Docker se construye por capas, y Docker reutiliza una capa si nada de lo que la produce ha cambiado. Compilar las dependencias de Taquilla lleva minutos; compilar nuestro código, segundos. El truco es que sean capas distintas. `cargo-chef` lo consigue separando «qué dependencias hay» de «cuál es nuestro código»:
+
+```mermaid
+flowchart LR
+    subgraph planner ["1 · planner"]
+        src1["Todos los Cargo.toml<br/>y el Cargo.lock"] --> recipe["recipe.json<br/>solo las dependencias"]
+    end
+    subgraph builder ["2 · builder (imagen de 2,4 GB)"]
+        recipe --> cook["cargo chef cook<br/>compila dependencias<br/><b>capa reutilizable</b>"]
+        cook --> build["cargo build --release<br/>compila nuestro código"]
+    end
+    subgraph runtime ["3 · runtime (distroless, unos 55 MB)"]
+        build -->|"copia un binario"| bin["/usr/local/bin/service<br/>sin shell ni compilador"]
+    end
+```
 
 El [`Dockerfile`](../../Dockerfile) tiene tres etapas útiles:
 

@@ -25,6 +25,53 @@
 | Testcontainers | `#[sqlx::test]` (una base por test) y NATS del `docker compose` |
 | Awaitility | Un bucle con `tokio::time::timeout` |
 
+## El problema: una compra, cuatro servicios
+
+Vender una entrada son cuatro cambios en cuatro sitios: reservar las plazas (`booking`), cobrar (`payments`), emitir las entradas (`tickets`) y avisar al comprador (`notifications`). En un monolito con una sola base de datos sería una transacción: o todo, o nada. Con un servicio y unas tablas por paso, esa transacción **no existe**: ninguna base de datos puede deshacer un cobro hecho en una pasarela externa.
+
+Hay dos formas de coordinar un proceso repartido:
+
+| | Transacción distribuida (2PC, XA/JTA) | Saga |
+|-|---------------------------------------|------|
+| Idea | Un coordinador pregunta a todos «¿puedes?» y después ordena «confirmad» | Cada servicio hace su transacción local y anuncia el resultado |
+| Mientras dura | Todos mantienen bloqueos esperando al coordinador | Nadie espera a nadie |
+| Si un participante cae | Los demás quedan bloqueados | Los eventos esperan en el bus |
+| Si un paso falla | *Rollback* automático de todos | Hay que programar una **compensación** por cada paso anterior |
+| Estados intermedios | Invisibles | Visibles: una reserva puede verse «pendiente de pago» |
+| Sirve con sistemas externos (una pasarela) | No | Sí |
+
+Una **compensación** no es un *rollback*: es otra operación de negocio que anula el efecto de una anterior. Un cobro no se «deshace», se **reembolsa**. Una reserva no desaparece, pasa a **cancelada** y devuelve sus plazas. Queda rastro de las dos cosas.
+
+Una saga se puede dirigir de dos maneras:
+
+| | Coreografía (la de Taquilla) | Orquestación |
+|-|------------------------------|--------------|
+| Quién conoce el flujo completo | Nadie: cada servicio sabe a qué evento reacciona | Un orquestador, que envía órdenes y espera respuestas |
+| Dónde se lee el proceso | Repartido por los servicios | En un único sitio |
+| Acoplamiento | Bajo: solo a los eventos | Todos dependen del orquestador |
+| Encaja cuando | Hay pocos pasos y el flujo es casi lineal | Hay muchas ramas, esperas largas o pasos manuales |
+| Herramientas | Un bus de eventos | Temporal, Camunda, Axon |
+
+La saga de Taquilla en un vistazo. Cada flecha es un evento que viaja por NATS; las discontinuas son los caminos de compensación:
+
+```mermaid
+flowchart LR
+    booking1["booking<br/>reserva plazas"] -->|"SeatsReserved"| payments["payments<br/>cobra"]
+    payments -->|"PaymentConfirmed"| booking2["booking<br/>marca pagada"]
+    booking2 -->|"BookingPaid"| tickets["tickets<br/>emite entradas"]
+    tickets -->|"TicketIssued"| done(["booking: emitida<br/>notifications: aviso"])
+    payments -. "PaymentRejected" .-> cancel["booking<br/>cancela y devuelve plazas"]
+    booking2 -. "el pago llegó tarde:<br/>RefundRequested" .-> refund["payments<br/>reembolsa"]
+```
+
+Como cada paso llega por un bus con entrega «al menos una vez» (capítulo 14), todos los pasos tienen que tolerar tres situaciones. Son el hilo conductor del capítulo:
+
+| Situación | Ejemplo | Defensa |
+|-----------|---------|---------|
+| Duplicado | `SeatsReserved` llega dos veces | Idempotencia: por id de evento y por id de reserva |
+| Desorden | `PaymentConfirmed` llega después de que la reserva caducara | Decidir según el estado actual y compensar: reembolso |
+| Reinicio | El servicio muere a mitad de un paso | La transacción local se deshace y el evento se vuelve a entregar |
+
 ## La saga
 
 Una saga sustituye a la transacción que no existe entre servicios: una secuencia de transacciones locales, cada una en su servicio, enlazadas por eventos. Si un paso falla, los anteriores no se deshacen solos: se **compensan** con otra transacción.
@@ -120,6 +167,28 @@ La compensación por pago rechazado es `cancel_in`. Si la reserva ya estaba canc
 ### `tickets`: entradas que no se pueden falsificar
 
 [`issue`](../../services/tickets/src/saga.rs#L39-L67 "pub async fn issue") inserta las entradas numeradas (`position` 1, 2, …) con `unique (booking_id, position)` y `on conflict do nothing returning id`. Si `BookingPaid` llega dos veces, la segunda no inserta nada y no se publica otro `TicketIssued`.
+
+Antes de ver el código, qué es una firma **HMAC**. Una función *hash* como SHA-256 convierte cualquier dato en un resumen de 32 bytes, pero cualquiera puede calcularlo. Un HMAC mezcla el dato con una **clave secreta** antes de resumirlo: solo quien tiene la clave puede producir ese resumen, y solo quien la tiene puede comprobarlo. Sirve para demostrar que un dato lo emitió quien dice y que nadie lo ha cambiado.
+
+```mermaid
+flowchart TB
+    subgraph emitir ["Al emitir (tickets)"]
+        direction LR
+        id1["id de la entrada"] --> h1["HMAC-SHA256"]
+        k1["clave secreta k2"] --> h1
+        h1 --> code["Código del QR:<br/>id . k2 . firma"]
+    end
+    subgraph validar ["En la puerta (tickets)"]
+        direction LR
+        code2["Código leído:<br/>id . k2 . firma"] --> h2["recalcula el HMAC del id<br/>con la clave k2"]
+        h2 --> cmp{"¿Coincide con la firma?<br/>(tiempo constante)"}
+        cmp -->|"sí"| ok["auténtica: consulta la base"]
+        cmp -->|"no"| bad["falsa: se rechaza<br/>sin tocar la base"]
+    end
+    code -. "impreso en el QR" .-> code2
+```
+
+Un **QR** es solo una forma de escribir un texto para que lo lea una cámara. La seguridad no está en el dibujo, sino en que el texto lleve una firma que no se puede inventar.
 
 El código del QR es `<id de la entrada>.<id de la clave>.<firma>`, y la firma es un HMAC-SHA256 del identificador con una clave que solo conoce `tickets`. La puerta puede comprobar una entrada sin preguntar a nadie, y nadie sin la clave puede fabricar una. Lo hace [`SigningKeys`](../../services/tickets/src/signing.rs#L50-L55 "pub struct SigningKeys"):
 

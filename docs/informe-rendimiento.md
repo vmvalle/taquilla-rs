@@ -116,7 +116,7 @@ Mismo PostgreSQL, mismos datos, mismas consultas, *pool* de 10, 64 conexiones, t
 
 ## 6. Revisión posterior
 
-Una revisión de todo el código Rust repitió las medidas en otra máquina (4 vCPU, misma base `bench`, `oha` con 64 conexiones durante 20 s tras 8 s de calentamiento) y aplicó tres cambios. «Antes» es `develop` en la versión 1.2.0 compilado y medido en esa misma máquina; no se compara con las cifras de las secciones anteriores.
+Una revisión de todo el código Rust repitió las medidas en otra máquina (4 vCPU, misma base `bench`, `oha` con 64 conexiones durante 20 s tras 8 s de calentamiento) y aplicó tres cambios. «Antes» es `develop` justo antes del cambio (código de la 1.3.0) compilado y medido en esa misma máquina; no se compara con las cifras de las secciones anteriores.
 
 | Medida | Antes | Después |
 |--------|-------|---------|

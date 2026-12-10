@@ -26,6 +26,46 @@ Este es el capítulo que más condiciona el resto del curso. Tómatelo con calma
 | `String` inmutable que comparte buffers | `String` (dueño, puede crecer) frente a `&str` (vista prestada) |
 | `try-with-resources` y `close()` | `Drop`: cualquier valor libera sus recursos al salir de ámbito |
 
+## El problema que resuelve el *ownership*
+
+Todo programa tiene que decidir **cuándo se libera la memoria** que ya no usa. Hay tres formas de hacerlo:
+
+| Forma | Lenguajes | Quién decide | Precio |
+|-------|-----------|--------------|--------|
+| Manual | C, C++ | Quien programa, con `free` o `delete` | Olvidos (fugas), liberar dos veces, usar memoria ya liberada |
+| Recolector de basura | Java, Go, C# | Un proceso en ejecución que busca objetos sin referencias | Pausas, más memoria y no saber cuándo se libera |
+| *Ownership* | Rust | El compilador, con reglas que se comprueban al compilar | Hay que aprender las reglas |
+
+Rust consigue la seguridad de Java sin recolector. A cambio, el compilador necesita saber en cada línea **de quién es** cada valor. A eso se dedica este capítulo.
+
+### Pila y montón
+
+En Java casi no hace falta pensar en esto: los objetos viven en el montón (*heap*), las variables guardan referencias y el GC se ocupa. En Rust la distinción se ve en el código.
+
+| | Pila (*stack*) | Montón (*heap*) |
+|-|----------------|-----------------|
+| Qué guarda | Valores de tamaño fijo y conocido al compilar: `u32`, `bool`, una tupla, un `struct` de números | Datos cuyo tamaño cambia o no se conoce al compilar: el texto de un `String`, los elementos de un `Vec` |
+| Reservar y liberar | Gratis: mover un puntero al entrar y salir de la función | Hay que pedir memoria y devolverla |
+| En Java | Primitivos y referencias locales | Todos los objetos |
+| En Rust | **Todo, por defecto**, también los `struct` | Solo lo que lo pide: `String`, `Vec`, `Box`, `HashMap`... |
+
+Un `String` vive en los dos sitios: en la pila hay una cabecera pequeña (dónde está el texto, cuánto mide y cuánto cabe) y en el montón, el texto. El **dueño** es la variable que tiene la cabecera, y cuando esa variable desaparece, se libera el texto.
+
+### Ámbito
+
+Un **ámbito** (*scope*) es el tramo de código entre `{` y `}` donde una variable existe. Es lo mismo que en Java, pero en Rust el final del ámbito es además el momento en que se libera el valor:
+
+```rust,run
+fn main() {
+    let venue = String::from("Teatro Real"); // `venue` es el dueño del texto
+    {
+        let zone = String::from("palco");    // `zone` solo existe en este bloque
+        println!("{venue} / {zone}");
+    }                                        // aquí se libera "palco"
+    println!("{venue}");
+}                                            // aquí se libera "Teatro Real"
+```
+
 ## Las tres reglas
 
 1. Cada valor tiene **un dueño** (una variable, un campo, un elemento de un `Vec`...).
@@ -100,7 +140,63 @@ for z in &zonas {            // préstamo inmutable durante el bucle
 }
 ```
 
-El compilador que lo impide se llama *borrow checker*. No es un adorno: esta misma regla es la que, en el capítulo 12, impide las *data races* entre hilos.
+La regla se parece a un cerrojo de lectura y escritura (`ReadWriteLock`), pero se comprueba al compilar y no cuesta nada en ejecución:
+
+```mermaid
+flowchart TB
+    owner["Dueño<br/>let mut lines = vec![...]"]
+    owner --> choice{"¿Qué préstamos<br/>hay vivos?"}
+    choice -->|"solo lectura"| shared["&lines · &lines · &lines<br/>tantos lectores como quieras"]
+    choice -->|"escritura"| unique["&mut lines<br/>uno solo, y ningún lector"]
+    shared -.->|"cuando se usa el último"| owner
+    unique -.->|"cuando se deja de usar"| owner
+```
+
+Un préstamo no dura hasta la llave de cierre, sino hasta **la última línea donde se usa**. Por eso este código compila: cuando llega el `push`, `first` ya no se usa más.
+
+```rust,run
+fn main() {
+    let mut seats = vec![1, 2, 3];
+    let first = &seats[0];      // préstamo de lectura
+    println!("{first}");        // último uso de `first`
+    seats.push(4);              // ya no hay lectores: se puede escribir
+    println!("{seats:?}");
+}
+```
+
+Las tres formas de pasar un valor a una función resumen todo el capítulo:
+
+| Firma | Qué recibe la función | El llamante, después | Se llama con |
+|-------|-----------------------|----------------------|--------------|
+| `fn f(v: Vec<u32>)` | La propiedad: el valor es suyo | Ya no puede usar el valor | `f(v)` |
+| `fn f(v: &Vec<u32>)` | Un préstamo de lectura | Lo sigue teniendo, intacto | `f(&v)` |
+| `fn f(v: &mut Vec<u32>)` | Un préstamo de escritura | Lo sigue teniendo, quizá modificado | `f(&mut v)` |
+
+Fíjate en que el préstamo se escribe **también al llamar** (`f(&v)`): quien lee el código ve qué funciones pueden modificar sus datos sin abrir su definición.
+
+### Cómo leer un error del *borrow checker*
+
+El compilador que hace cumplir estas reglas se llama *borrow checker*, y sus errores siguen siempre el mismo esquema. Este es el de usar un valor después de moverlo:
+
+```text
+error[E0382]: borrow of moved value: `title`
+ --> src/main.rs:4:15
+  |
+2 |     let title = String::from("Hamlet");
+  |         ----- move occurs because `title` has type `String`, which does not implement the `Copy` trait
+3 |     let moved = title;
+  |                 ----- value moved here
+4 |     println!("{title}");
+  |               ^^^^^^^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+```
+
+1. **El código** (`E0382`) identifica el tipo de error. `rustc --explain E0382` lo explica con ejemplos.
+2. **Las flechas** cuentan la historia en orden: dónde nació el valor, dónde se movió y dónde se intenta usar.
+3. **`help`** propone un arreglo. Suele compilar, pero no siempre es el mejor: aquí sugiere `clone()` cuando quizá bastaba con prestar (`let moved = &title;`).
+
+El *borrow checker* no es un adorno: esta misma regla es la que, en el capítulo 12, impide las *data races* entre hilos.
 
 ## Slices: vistas prestadas
 

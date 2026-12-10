@@ -7,12 +7,27 @@ La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taq
 > [!TIP]
 > En la web del curso, el botón ⌄ junto a un enlace de código despliega el fragmento sin salir de la página. Los cuestionarios y la autoevaluación guardan tu progreso en el navegador.
 
+## El recorrido
+
+El curso tiene cinco fases. Las dos primeras enseñan el lenguaje y la programación asíncrona; las tres siguientes lo aplican a un sistema distribuido completo. Cada capítulo se apoya en los anteriores, así que conviene seguirlos en orden.
+
+```mermaid
+flowchart LR
+    A["<b>A · Lenguaje</b><br/>00 a 08<br/>sintaxis, ownership, tipos,<br/>errores, traits, tests"] --> B["<b>B · Async y web</b><br/>09 y 10<br/>Tokio y una API REST<br/>con Axum"]
+    B --> C["<b>C · Datos</b><br/>11 y 12<br/>PostgreSQL con SQLx<br/>y reservas sin sobreventa"]
+    C --> D["<b>D · Sistema distribuido</b><br/>13 a 15<br/>gRPC, eventos con NATS<br/>y una saga"]
+    D --> E["<b>E · Producción</b><br/>16 y 17<br/>observabilidad, Docker<br/>y rendimiento"]
+```
+
+**Qué se da por sabido.** Programar en Java (o en otro lenguaje con clases y genéricos), SQL básico, qué es una API REST y manejarse en un terminal. **Qué no:** nada de Rust, ni de Tokio, Axum, gRPC, NATS, Prometheus o Docker. Cada tecnología se presenta la primera vez que aparece: qué es, qué problema resuelve y a qué se parece en el mundo Java. El anexo [Mapa de tecnologías](tecnologias.md) las reúne todas en una página.
+
 ## Cómo está organizado
 
 | Pieza | Dónde |
 |-------|-------|
 | Capítulos del curso (este texto) | [`docs/curso/`](.) |
 | Arquitectura del sistema: componentes y cómo se comunican | [`arquitectura.md`](arquitectura.md) |
+| Mapa de tecnologías: qué es cada biblioteca y herramienta, y su equivalente en Java | [`tecnologias.md`](tecnologias.md) |
 | Plan de estudio original, por módulos | [`docs/plan/`](../plan/README.md) |
 | Caso práctico: arquitectura, glosario y requisitos | [`docs/plan/00-caso-practico.md`](../plan/00-caso-practico.md) |
 | Especificaciones vivas (OpenSpec) | [`openspec/specs/`](../../openspec/specs) |
@@ -28,11 +43,12 @@ Cada módulo es una rama de Git Flow (`feature/mNN-tema`) con su propio cambio d
 ## Cómo estudiar cada capítulo
 
 1. Lee **Qué vas a aprender** y el **Puente desde Java**: anclan el tema a lo que ya sabes.
-2. Recorre los conceptos siguiendo los enlaces al código. Despliégalos y léelos con calma.
-3. Presta atención a los recuadros **🦀 Sin equivalente en Java**: son las ideas que no puedes traducir de tu experiencia previa.
-4. Ejecuta los ejemplos marcados con ▶ y, sobre todo, los que **no compilan a propósito**: los mensajes del compilador son parte del temario.
-5. Haz el cuestionario y marca la autoevaluación. Si fallas más de dos puntos, repasa antes de avanzar.
-6. Lanza los comandos de la sección **Pruébalo tú** en tu clon del repositorio.
+2. Lee la sección de **conceptos previos** que sigue al puente (la primera tras el puente): presenta las ideas y las tecnologías del capítulo con diagramas y una tabla de vocabulario, antes de entrar en el código.
+3. Recorre los conceptos siguiendo los enlaces al código. Despliégalos y léelos con calma.
+4. Presta atención a los recuadros **🦀 Sin equivalente en Java**: son las ideas que no puedes traducir de tu experiencia previa.
+5. Ejecuta los ejemplos marcados con ▶ y, sobre todo, los que **no compilan a propósito**: los mensajes del compilador son parte del temario.
+6. Haz el cuestionario y marca la autoevaluación. Si fallas más de dos puntos, repasa antes de avanzar.
+7. Lanza los comandos de la sección **Pruébalo tú** en tu clon del repositorio.
 
 Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust es el mejor profesor.
 
@@ -59,7 +75,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 16 | [Observabilidad y producción](16-observabilidad-produccion.md) | `tracing` y *spans*, `Option<Layer>`, `for<'de>`, métricas, sondas, Docker multietapa, `cargo deny` | `taquilla-service`, imágenes `distroless`, `docker compose` con Prometheus y Jaeger |
 | 17 | [Rendimiento y cierre](17-rendimiento-cierre.md) | `criterion` y `black_box`, SIMD con `memchr`, perfiles de compilación, *flamegraphs*, pruebas de carga | benchmarks del dominio, informe frente a Spring Boot, retrospectiva |
 
-Anexos: [Arquitectura del sistema](arquitectura.md) · [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
+Anexos: [Arquitectura del sistema](arquitectura.md) · [Mapa de tecnologías](tecnologias.md) · [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
 
 ## Convenciones
 

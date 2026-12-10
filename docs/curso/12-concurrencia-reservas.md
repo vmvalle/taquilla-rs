@@ -27,12 +27,66 @@
 
 El compilador de Rust impide que dos hilos escriban a la vez en la misma memoria. **No** impide el patrón «leo que quedan 5, decido, escribo»: dos peticiones pueden leer lo mismo antes de que ninguna escriba. Ese problema es idéntico en Java y se resuelve igual, con diseño de datos y transacciones.
 
+## El problema: dos compradores y una plaza
+
+Queda **una** entrada y dos personas pulsan «comprar» en el mismo instante. Cada petición la atiende una tarea distinta, quizá en una réplica distinta del servicio. Si el código lee cuántas quedan, decide y después escribe, puede pasar esto:
+
+```mermaid
+sequenceDiagram
+    participant A as Compradora A
+    participant DB as Base de datos (sold = 99, capacity = 100)
+    participant B as Comprador B
+    A->>DB: ¿cuántas quedan?
+    DB-->>A: 1
+    B->>DB: ¿cuántas quedan?
+    DB-->>B: 1
+    Note over A,B: las dos peticiones deciden que hay sitio
+    A->>DB: sold = 100
+    B->>DB: sold = 100
+    Note over DB: dos entradas vendidas,<br/>una plaza: sobreventa
+```
+
+A este fallo se le llama **actualización perdida** (*lost update*) o patrón *check-then-act*: entre comprobar y actuar, el mundo cambió. Todo el capítulo son formas de conseguir que comprobar y actuar sean **un solo paso indivisible**.
+
+El capítulo trabaja en dos niveles, y conviene no mezclarlos:
+
+| Nivel | Qué se comparte | Quién protege | Herramientas |
+|-------|-----------------|---------------|--------------|
+| Memoria de un proceso | Variables entre hilos o tareas | El compilador de Rust (`Send`, `Sync`) y los tipos que eliges | `Mutex`, `RwLock`, atómicos |
+| Datos entre procesos | Filas de la base de datos entre réplicas del servicio | PostgreSQL: transacciones y bloqueos de fila | `update ... where`, `for update`, columna `version` |
+
+### Vocabulario del capítulo
+
+| Término | Qué es |
+|---------|--------|
+| *Data race* | Dos hilos acceden a la misma memoria a la vez, sin sincronizar, y al menos uno escribe. En Rust seguro no compila |
+| Condición de carrera | El resultado depende del orden en que se entrelazan dos operaciones. Ningún compilador la detecta |
+| Operación atómica | Una operación que el resto del sistema ve entera o no ve: nunca a medias |
+| *Compare-and-swap* (CAS) | «Escribe el valor nuevo solo si el actual sigue siendo el que leí». Es la instrucción del procesador sobre la que se construyen los atómicos |
+| Bloqueo pesimista | Bloquear antes de leer: los demás esperan |
+| Bloqueo optimista | No bloquear: al escribir se comprueba que nadie cambió el dato, y si cambió, se reintenta |
+| Idempotencia | Repetir la misma operación tiene el mismo efecto que hacerla una vez |
+| Contención | Muchos compitiendo por el mismo recurso (la misma fila, el mismo cerrojo) |
+| Réplica | Otra copia del mismo servicio en ejecución, para repartir carga |
+
 ## *Data race* frente a carrera lógica
 
 Una *data race* es un acceso simultáneo a la misma memoria, sin sincronizar, con al menos una escritura. En Rust no compila. Para compartir un valor entre hilos, su tipo debe ser `Sync`, y para moverlo a otro hilo, `Send`. Un `Cell<u32>` no es `Sync`; un `AtomicU32` sí.
 
 > [!IMPORTANT]
 > **`Send` y `Sync` son *traits* marcadores que el compilador deduce solo.** Un tipo es `Send` si se puede **mover** a otro hilo, y `Sync` si se puede **compartir** por referencia (`&T`) entre hilos. Nadie los implementa a mano: un `struct` es `Sync` si todos sus campos lo son. `Rc` no es `Send` (su contador no es atómico), `RefCell` no es `Sync` y el guardia de un `std::sync::Mutex` no es `Send`. Por eso `thread::spawn` o `tokio::spawn` con un tipo que no cumple **no compila**. En Java nada de esto está en los tipos: un `HashMap` compartido compila y falla en producción.
+
+Los tipos que has visto hasta ahora, clasificados:
+
+| Tipo | `Send` (se puede mover a otro hilo) | `Sync` (se puede compartir entre hilos) | Por qué |
+|------|:--:|:--:|---------|
+| `u32`, `String`, `Vec<T>` | sí | sí | No tienen estado compartido oculto |
+| `Rc<T>` | no | no | Su contador de dueños no es atómico |
+| `Arc<T>` | sí | sí | Su contador es atómico |
+| `Cell<T>`, `RefCell<T>` | sí | no | Permiten modificar a través de `&T` sin sincronizar |
+| `Mutex<T>`, `RwLock<T>` | sí | sí | Solo dejan pasar a uno (o a varios lectores) cada vez |
+| `AtomicU32` | sí | sí | Cada operación es indivisible |
+| `MutexGuard<T>` de `std` | no | sí | Debe soltar el cerrojo el mismo hilo que lo tomó |
 
 Pero «no hay *data races*» no significa «no hay errores de concurrencia». El test [`check_then_act_oversells_without_a_data_race`](../../services/booking/src/quota.rs#L94-L116 "fn check_then_act_oversells_without_a_data_race") lo demuestra. Todos los accesos son atómicos y el código compila sin avisos, y aun así se venden dos entradas para una plaza:
 
@@ -114,7 +168,7 @@ returning capacity, sold - $2 as "sold_before!", price_cents, kind
 
 `inventory` es la tabla de booking con una fila por sesión: aforo, plazas vendidas, precio base y tipo de espectáculo (para la política de precio). Al final del capítulo se explica de dónde salen sus filas.
 
-¿Por qué no hay sobreventa sin un bloqueo explícito? PostgreSQL bloquea la fila mientras la actualiza. Una segunda transacción que quiere actualizar la misma fila **espera**. Cuando la primera confirma, la segunda **vuelve a evaluar el `where` contra la fila ya confirmada** (en el nivel de aislamiento por defecto, *read committed*). Si `sold` ya no deja sitio, la fila no cumple la condición y el `update` no afecta a ninguna. Es el mismo «comprobar y actuar en un paso» que `try_update`, hecho por la base.
+¿Por qué no hay sobreventa sin un bloqueo explícito? PostgreSQL bloquea la fila mientras la actualiza. Una segunda transacción que quiere actualizar la misma fila **espera**. Cuando la primera confirma, la segunda **vuelve a evaluar el `where` contra la fila ya confirmada** (en el nivel de aislamiento por defecto, *read committed*, en el que cada sentencia ve lo que otras transacciones ya han confirmado). Si `sold` ya no deja sitio, la fila no cumple la condición y el `update` no afecta a ninguna. Es el mismo «comprobar y actuar en un paso» que `try_update`, hecho por la base.
 
 Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L756-L769 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
 
@@ -142,6 +196,18 @@ update inventory set sold = sold + $2, version = version + 1
 
 Si otra transacción ganó, la versión ya no coincide, no se actualiza ninguna fila y se vuelve a leer, como mucho `max_retries` veces más. Es el `@Version` de JPA, pero con el bucle de reintentos a la vista. Si se agotan, la reserva falla con `Storage("session too busy...")`: **reintentar sin límite** es una de las trampas del módulo.
 
+Las tres, lado a lado:
+
+| | A · Condicional | B · Pesimista | C · Optimista |
+|-|-----------------|---------------|---------------|
+| Idea | Comprobar y descontar en un `update` | Bloquear la fila, leer, decidir, escribir | Leer la versión, escribir solo si no cambió |
+| SQL clave | `update ... where sold + $n <= capacity` | `select ... for update` | `update ... where version = $v` |
+| Viajes a la base | 1 | 2 | 2 o más, si hay reintentos |
+| Los demás compradores | Esperan lo que dura un `update` | Esperan toda la transacción | No esperan; el que pierde reintenta |
+| Va bien cuando | La regla cabe en un `where` | La decisión necesita lógica en Rust con el dato bloqueado | Los conflictos son raros |
+| Va mal cuando | La regla es demasiado compleja para SQL | Hay mucha contención y transacciones largas | Hay mucha contención: los reintentos se acumulan |
+| En JPA | Una consulta `@Modifying` | `@Lock(PESSIMISTIC_WRITE)` | `@Version` |
+
 ### Medidas
 
 El ejemplo [`strategies`](../../services/booking/examples/strategies.rs#L45-L73 "async fn main") lanza 4.000 compras con las tres estrategias, con y sin contención. Los resultados y cuándo elegir cada estrategia están en el anexo [Estrategias de reserva medidas](estrategias-reserva.md). En resumen: con una sola sesión muy disputada gana la A, la C acumula reintentos, y repartidas entre muchas sesiones las tres rinden igual. Taquilla usa la A por defecto.
@@ -153,11 +219,28 @@ Un móvil sin cobertura reenvía la compra, o el usuario pulsa dos veces. Cada [
 - **Camino rápido:** si la clave ya existe, devuelve esa reserva con `replayed: true`, sin abrir una transacción.
 - **Dos reintentos a la vez:** los dos pasan el camino rápido. El `insert ... on conflict (idempotency_key) do nothing` del segundo **espera** a que el primero confirme y entonces no inserta nada. El segundo suelta su transacción, lo que devuelve sus plazas, y responde con la reserva del primero.
 
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant B as booking
+    participant P as PostgreSQL
+    C->>B: reservar (clave K)
+    B->>P: insert bookings (clave K)
+    P-->>B: insertada
+    B--xC: la respuesta se pierde por el camino
+    Note over C: el cliente no sabe si se reservó: reintenta
+    C->>B: reservar (clave K)
+    B->>P: ¿existe una reserva con la clave K?
+    P-->>B: sí
+    B-->>C: la misma reserva, replayed = true
+    Note over P: una sola reserva y las plazas<br/>descontadas una sola vez
+```
+
 [`concurrent_retries_book_once`](../../services/booking/tests/concurrency.rs#L139-L161 "async fn concurrent_retries_book_once") lanza 20 reintentos simultáneos de la misma compra: todos reciben el mismo id y solo se descuentan 3 plazas.
 
 ## Expiración con `SKIP LOCKED`
 
-Una reserva sin pagar a tiempo debe devolver sus plazas. [`release_expired`](../../services/booking/src/expiration.rs#L29-L111 "pub async fn release_expired") lo hace en **una sentencia** con CTE que modifican datos:
+Una reserva sin pagar a tiempo debe devolver sus plazas. [`release_expired`](../../services/booking/src/expiration.rs#L29-L111 "pub async fn release_expired") lo hace en **una sentencia** con CTE que modifican datos. Una CTE (*common table expression*) es una subconsulta con nombre, declarada con `with nombre as (...)`, que el resto de la sentencia usa como si fuera una tabla. En PostgreSQL puede contener un `update` o un `delete` y devolver las filas afectadas con `returning`:
 
 ```sql
 with expired as (

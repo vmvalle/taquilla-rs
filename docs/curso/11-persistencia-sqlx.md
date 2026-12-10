@@ -30,6 +30,95 @@
 
 SQLx no es un ORM. Escribes SQL y SQLx lo comprueba contra el esquema real en tiempo de compilación. Si te gusta el estilo ORM, existen SeaORM (asíncrono) y Diesel (con un DSL de consultas). Aquí se usa SQLx para que el SQL se vea.
 
+## Qué es SQLx y cómo trabaja
+
+**SQLx** es una biblioteca asíncrona para hablar con bases de datos SQL. No genera consultas ni gestiona entidades: tú escribes el SQL y ella se ocupa de las conexiones, de enviar los parámetros y de convertir las filas en tipos de Rust. Lo que la distingue es que **comprueba tus consultas contra la base de datos al compilar**.
+
+| Pieza | Qué es | En Java |
+|-------|--------|---------|
+| `PgPool` | Un conjunto de conexiones abiertas que se reparten entre las tareas | HikariCP + `DataSource` |
+| `query!`, `query_as!` | Macros que validan el SQL al compilar y devuelven filas con tipos | No hay equivalente; jOOQ se acerca generando código |
+| `query`, `query_as` (sin `!`) | Las mismas consultas sin comprobación al compilar | `JdbcTemplate` |
+| `Transaction` | Una conexión con una transacción abierta | `@Transactional`, `TransactionTemplate` |
+| `migrate!` | Aplica los ficheros SQL pendientes de `migrations/` | Flyway |
+| `sqlx-cli` | Herramienta de línea de comandos: crear la base, migrar, preparar metadatos | El plugin de Flyway |
+
+SQLx trabaja en dos momentos distintos, y casi todas las dudas del capítulo se resuelven sabiendo en cuál estás:
+
+```mermaid
+flowchart TB
+    subgraph compile ["Al compilar (cargo build)"]
+        direction LR
+        macro["query_as!(ShowRow, SQL, id)<br/>en tu código"] --> has_db{"¿Hay<br/>DATABASE_URL?"}
+        has_db -->|"sí"| ask["pregunta a PostgreSQL:<br/>¿es válida? ¿qué tipos<br/>entran y salen?"]
+        has_db -->|"no"| cache["lee la respuesta guardada<br/>en .sqlx/"]
+        ask --> code["genera código Rust<br/>con los tipos exactos"]
+        cache --> code
+    end
+    subgraph run ["En ejecución"]
+        direction LR
+        handler["handler"] -->|"pide una conexión"| pool["PgPool<br/>10 conexiones"]
+        pool -->|"consulta ya preparada"| pg[("PostgreSQL")]
+        pg -->|"filas"| row["ShowRow"] -->|"TryFrom"| domain["Show"]
+    end
+    compile ~~~ run
+```
+
+Para seguir el capítulo necesitas una base de datos en marcha. Se usa **Docker Compose**: un fichero `docker-compose.yml` describe los contenedores (aquí, un PostgreSQL) y `docker compose up -d` los arranca. Si no has usado Docker, piensa en un contenedor como un programa empaquetado con todo lo que necesita, que se arranca y se borra sin instalar nada en tu máquina.
+
+### Las tablas
+
+El esquema crece a lo largo del curso. Así queda al final; cada servicio escribe solo en sus tablas:
+
+```mermaid
+erDiagram
+    shows ||--o{ sessions : "tiene"
+    inventory ||--o{ bookings : "se reserva en"
+    bookings ||--o| charges : "se cobra en"
+    bookings ||--o{ tickets : "emite"
+    shows {
+        uuid id PK
+        text title
+        text kind
+        text city
+    }
+    sessions {
+        uuid id PK
+        uuid show_id FK
+        jsonb layout
+        int capacity
+    }
+    inventory {
+        uuid session_id PK
+        int capacity
+        int sold
+    }
+    bookings {
+        uuid id PK
+        uuid session_id FK
+        text status
+        text idempotency_key UK
+    }
+    charges {
+        uuid booking_id PK
+        text status
+    }
+    tickets {
+        uuid id PK
+        uuid booking_id
+        int position
+    }
+```
+
+| Tablas | Servicio dueño | Capítulo |
+|--------|----------------|----------|
+| `shows`, `sessions` | `catalog` | 11 |
+| `inventory`, `bookings` | `booking` | 12 |
+| `outbox`, `processed_events` | Infraestructura de eventos, compartida | 14 |
+| `charges` | `payments` | 15 |
+| `tickets` | `tickets` | 15 |
+| `notifications` | `notifications` | 15 |
+
 ## PostgreSQL en local
 
 [`docker-compose.yml`](../../docker-compose.yml#L20-L34 "postgres:") levanta un PostgreSQL 17 con usuario, contraseña y base `taquilla`. [`.env.example`](../../.env.example) tiene la URL de conexión:
@@ -189,6 +278,8 @@ impl TryFrom<SessionRow> for Session {
 
 ### Búsqueda sin N+1
 
+«N+1» es el nombre de un problema clásico de los ORM: una consulta trae N espectáculos y después se lanza otra por cada uno para traer sus sesiones. Son N+1 viajes a la base donde bastaban dos.
+
 [`search`](../../services/catalog/src/repository/postgres.rs#L85-L147 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L35-L55 "pub fn normalized"), y compara con las columnas `*_key`.
 
 Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos conexiones del *pool*:
@@ -201,7 +292,7 @@ Las filas de la página no son espectáculos completos, sino un [`ShowSummary`](
 
 El detalle sí necesita las sesiones enteras. [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L47-L81 "async fn with_sessions") las carga con una consulta, `where show_id = any($1)`, y las reparte con un `HashMap` de id a posición: sirve igual para un espectáculo que para cien. Con una colección perezosa de JPA serían 1 + N consultas si nadie pone un `JOIN FETCH`.
 
-> Hasta la versión 1.2.0 el listado también pasaba por `with_sessions` y eran tres consultas. El [capítulo 17](17-rendimiento-cierre.md#dos-arreglos-después-de-medir) cuenta qué se midió para cambiarlo.
+> Hasta la versión 1.3.0 el listado también pasaba por `with_sessions` y eran tres consultas. El [capítulo 17](17-rendimiento-cierre.md#dos-arreglos-después-de-medir) cuenta qué se midió para cambiarlo.
 
 ## Transacciones
 
@@ -222,6 +313,15 @@ sqlx::query!("insert into sessions (...) select ... from unnest($2::uuid[], ...)
     .await?;
 
 tx.commit().await?;
+```
+
+```mermaid
+flowchart LR
+    begin["pool.begin()<br/>tx nace"] --> q1["insert show"] --> q2["insert sessions"] --> commit["tx.commit()"]
+    commit --> done(["cambios guardados"])
+    q1 -. "un ? devuelve el error" .-> drop["tx sale de ámbito<br/>sin commit"]
+    q2 -. "un ? devuelve el error" .-> drop
+    drop --> rollback(["Drop hace rollback:<br/>no queda nada"])
 ```
 
 - **No hay `rollback` explícito.** Si la función sale antes del `commit` (con `?`, con `return` o por un *panic*), `tx` se suelta y su `Drop` deshace la transacción. Es RAII, como el guardia de un cerrojo (capítulo 08). La anotación `@Transactional` se convierte en un valor con dueño.
