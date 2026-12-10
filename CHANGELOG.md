@@ -2,7 +2,7 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
-## Sin publicar
+## 1.4.0 · 10 de diciembre de 2026
 
 | Cambio | PR | Qué cambia |
 |--------|----|-----------|
