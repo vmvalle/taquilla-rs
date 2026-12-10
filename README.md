@@ -8,6 +8,7 @@ Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada m�
 - 🌐 Web interactiva: <https://vmvalle.github.io/taquilla-rs/> (GitHub Pages)
 - 🗺️ Plan de estudio original: [`docs/plan/`](docs/plan/README.md)
 - 📐 Especificaciones (OpenSpec): [`openspec/`](openspec)
+- 📝 [Changelog](CHANGELOG.md)
 - 📊 [Informe de rendimiento](docs/informe-rendimiento.md) y [retrospectiva](docs/retrospectiva.md)
 
 ## Arranque rápido
