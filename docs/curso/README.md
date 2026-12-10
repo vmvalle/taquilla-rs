@@ -52,8 +52,9 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 14 | [Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md) | enums con serde, futuros `Send`, idempotencia | outbox, relay a NATS JetStream, consumidores y DLQ |
 | 15 | [Saga y servicios consumidores](15-saga-servicios.md) | exhaustividad de `match`, *dyn compatibility*, tiempo constante, `Debug` a mano | `payments`, `tickets` con QR firmado, `notifications`, pruebas de la saga |
 | 16 | [Observabilidad y producción](16-observabilidad-produccion.md) | `tracing` y *spans*, `Option<Layer>`, `for<'de>`, métricas, sondas, Docker multietapa, `cargo deny` | `taquilla-service`, imágenes `distroless`, `docker compose` con Prometheus y Jaeger |
+| 17 | [Rendimiento y cierre](17-rendimiento-cierre.md) | `criterion` y `black_box`, SIMD con `memchr`, perfiles de compilación, *flamegraphs*, pruebas de carga | benchmarks del dominio, informe frente a Spring Boot, retrospectiva |
 
-Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md).
+Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
 
 ## Convenciones
 

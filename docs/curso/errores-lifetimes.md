@@ -118,7 +118,7 @@ help: consider introducing a named lifetime parameter
 
 **Qué pasa.** En una función, la elisión deduce los lifetimes. En un struct no hay nada de donde deducirlos: el tipo debe declarar que contiene un préstamo y de qué vida.
 
-**Arreglo.** El que propone el compilador, como en [`Query<'a>`](../../crates/domain/src/query.rs#L14-L32 "pub struct Query<'a>"). O, si el struct debe vivir por su cuenta, campos con dueño (`Option<String>`), como [`Filter`](../../crates/domain/src/catalog.rs#L19-L31 "pub struct Filter").
+**Arreglo.** El que propone el compilador, como en [`Query<'a>`](../../crates/domain/src/query.rs#L14-L32 "pub struct Query<'a>"). O, si el struct debe vivir por su cuenta, campos con dueño (`Option<String>`), como [`Filter`](../../crates/domain/src/catalog.rs#L20-L32 "pub struct Filter").
 
 ```rust
 struct Query<'a> {

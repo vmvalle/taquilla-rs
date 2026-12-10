@@ -75,7 +75,7 @@ Una línea real del `gateway` con `LOG_FORMAT=json`:
 | Frontera | Cómo viaja | Dónde se recoge |
 |----------|-----------|-----------------|
 | Cliente → `gateway` (HTTP) | Cabecera `x-correlation-id` (se genera si falta) | *Span* `request` del `TraceLayer` (capítulo 10) |
-| `gateway` → `booking` (gRPC) | *Metadata* `x-correlation-id` | *Span* `grpc` de [`booking`](../../services/booking/src/main.rs#L147-L157 "Server::builder()") |
+| `gateway` → `booking` (gRPC) | *Metadata* `x-correlation-id` | *Span* `grpc` de [`booking`](../../services/booking/src/main.rs#L149-L159 "Server::builder()") |
 | `booking` → bus | Campo `correlation_id` del `Envelope` (capítulo 14) | *Span* `event` de cada consumidor |
 | Consumidor → bus | El consumidor copia el `correlation_id` del evento que procesa | Igual, en el siguiente consumidor |
 
@@ -263,4 +263,4 @@ Experimentos:
 
 ---
 
-Anterior: [15 · Saga y servicios consumidores](15-saga-servicios.md) · [Índice](README.md) · Siguiente: 17 · Rendimiento y cierre
+Anterior: [15 · Saga y servicios consumidores](15-saga-servicios.md) · [Índice](README.md) · Siguiente: [17 · Rendimiento y cierre](17-rendimiento-cierre.md)

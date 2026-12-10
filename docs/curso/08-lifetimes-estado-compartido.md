@@ -131,7 +131,7 @@ fn main() {
 
 ## Compartir el catálogo entre hilos
 
-El servicio de catálogo atenderá muchas peticiones a la vez: casi todas leen y muy pocas publican. [`SharedCatalog`](../../crates/domain/src/catalog.rs#L233-L252 "pub type SharedCatalog .. pub fn into_shared") combina las dos piezas necesarias:
+El servicio de catálogo atenderá muchas peticiones a la vez: casi todas leen y muy pocas publican. [`SharedCatalog`](../../crates/domain/src/catalog.rs#L242-L261 "pub type SharedCatalog .. pub fn into_shared") combina las dos piezas necesarias:
 
 ```rust
 pub type SharedCatalog = Arc<RwLock<Catalog>>;

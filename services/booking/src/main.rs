@@ -82,6 +82,8 @@ async fn main() -> anyhow::Result<()> {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(3))
+        // SQLx already pings each connection on release (chapter 17).
+        .test_before_acquire(false)
         .connect(config.database_url.expose())
         .await
         .context("cannot connect to PostgreSQL")?;

@@ -45,6 +45,8 @@ pub async fn connect_postgres(url: &str) -> anyhow::Result<PgPool> {
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(3))
+        // SQLx already pings each connection on release (chapter 17).
+        .test_before_acquire(false)
         .connect(url)
         .await
         .context("cannot connect to PostgreSQL")?;

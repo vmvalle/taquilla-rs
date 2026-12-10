@@ -51,6 +51,9 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Identificador de correlación | `correlation_id` | Une los logs y trazas de una misma compra en todos los servicios. |
 | Sonda de vida / de disponibilidad | `/health`, `/ready` | ¿Está vivo? ¿Puede atender ahora? |
 | Métricas | `/metrics` | Contadores, *gauges* e histogramas en formato Prometheus. |
+| Banco de pruebas, *benchmark* | `benches/`, `criterion` | Medida repetida de una función, con intervalo de confianza (capítulo 17). |
+| Gráfico de llamas | *flamegraph* | Pilas de llamadas muestreadas; la anchura es la proporción de CPU. |
+| Apertura de venta | `bench/load/opening.py` | Prueba de carga: muchos compradores a la vez para la misma sesión. |
 
 ## Eventos de dominio
 
