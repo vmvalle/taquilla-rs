@@ -1,15 +1,46 @@
 //! Taquilla domain: pure types and business rules, without I/O.
+//!
+//! The public API is deliberately small. Modules that group a concept with
+//! several types are public (`taquilla_domain::show::Capacity`); single
+//! types that everybody uses are re-exported at the root
+//! (`taquilla_domain::Money`), and their modules stay private, so they can
+//! be reorganized without breaking anyone.
+//!
+//! ```
+//! use taquilla_domain::{BookingId, Money, ShowId};
+//!
+//! let price = Money::from_cents(4_500);
+//! assert_eq!(price.to_string(), "45.00 EUR");
+//! let id: ShowId = "5b0f6a1e-0000-4000-8000-000000000001".parse()?;
+//! assert_ne!(id.as_uuid(), BookingId::from(uuid::Uuid::nil()).as_uuid());
+//! # Ok::<(), uuid::Error>(())
+//! ```
 
+// Every public item must be documented: `cargo doc` is the manual of the
+// crate, and CI turns this warning into an error.
+#![warn(missing_docs)]
+
+// Private modules: only what is re-exported below is reachable from outside.
+mod error;
+mod ids;
+mod money;
+mod repository;
+
+// Public modules: cohesive groups of types, used through their path.
 pub mod booking;
 pub mod catalog;
-pub mod error;
-pub mod ids;
-pub mod money;
 pub mod pricing;
-pub mod repository;
 pub mod show;
 pub mod text;
 pub mod typestate;
+
+// The facade: the names most callers need, at the root of the crate.
+pub use error::{
+    BookingError, LineRequest, MAX_TICKETS_PER_BOOKING, ParseLineError, reserve, validate_quantity,
+};
+pub use ids::{BookingId, SessionId, ShowId};
+pub use money::Money;
+pub use repository::{InMemoryShowRepository, PublishError, ShowRepository, publish};
 
 /// Returns the human-readable version of the platform.
 ///

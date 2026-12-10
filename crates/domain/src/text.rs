@@ -40,6 +40,15 @@ pub fn first_word(text: &str) -> &str {
     }
 }
 
+/// Lowercases a search criterion, or `None` if it is blank.
+///
+/// `pub(crate)`: the catalog uses it, but it is not part of the public API,
+/// so it can change without breaking anyone outside this crate.
+pub(crate) fn search_key(criterion: &str) -> Option<String> {
+    let criterion = criterion.trim();
+    (!criterion.is_empty()).then(|| criterion.to_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,5 +78,11 @@ mod tests {
     fn first_word_of_empty_text_is_empty() {
         assert_eq!(first_word(""), "");
         assert_eq!(first_word("   "), "");
+    }
+
+    #[test]
+    fn search_keys_ignore_case_and_blanks() {
+        assert_eq!(search_key("  CLÁSICO "), Some("clásico".to_owned()));
+        assert_eq!(search_key("   "), None);
     }
 }

@@ -22,14 +22,25 @@ pub const MAX_TICKETS_PER_BOOKING: u32 = 8;
 /// person reading a log or an API response, without looking at the code.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum BookingError {
+    /// No session has that id.
     #[error("session {0} does not exist")]
     SessionNotFound(SessionId),
 
+    /// Fewer places left than requested.
     #[error("not enough capacity: requested {requested}, available {available}")]
-    InsufficientCapacity { requested: u32, available: u32 },
+    InsufficientCapacity {
+        /// Places asked for.
+        requested: u32,
+        /// Places left.
+        available: u32,
+    },
 
+    /// Zero tickets, or more than the maximum per booking.
     #[error("the quantity must be between 1 and {max}")]
-    InvalidQuantity { max: u32 },
+    InvalidQuantity {
+        /// Largest quantity allowed.
+        max: u32,
+    },
 
     /// `#[from]` generates `impl From<InvalidTransition> for BookingError`,
     /// so `?` converts it automatically. `#[error(transparent)]` reuses the
@@ -37,9 +48,11 @@ pub enum BookingError {
     #[error(transparent)]
     InvalidTransition(#[from] InvalidTransition),
 
+    /// No pricing policy is registered for this kind of show.
     #[error("no pricing policy for {0:?} shows")]
     NoPricingPolicy(ShowKind),
 
+    /// An amount does not fit in [`Money`](crate::Money).
     #[error("the amount is too large")]
     AmountOverflow,
 }
@@ -61,7 +74,7 @@ pub const fn validate_quantity(quantity: u32) -> Result<u32, BookingError> {
 /// Reserves `requested` places out of `available` and returns what remains.
 ///
 /// ```
-/// use taquilla_domain::error::{reserve, BookingError};
+/// use taquilla_domain::{BookingError, reserve};
 ///
 /// assert_eq!(reserve(10, 3), Ok(7));
 /// assert_eq!(
@@ -85,16 +98,20 @@ pub fn reserve(available: u32, requested: u32) -> Result<u32, BookingError> {
 /// One line of a booking request as typed by a user: `"floor:2"`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineRequest {
+    /// Zone name, trimmed.
     pub zone: String,
+    /// Number of tickets, already validated.
     pub quantity: u32,
 }
 
 /// Why a `"zone:quantity"` text could not be parsed.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ParseLineError {
+    /// The text has no `:` between zone and quantity.
     #[error("expected `zone:quantity`, got {0:?}")]
     MissingSeparator(String),
 
+    /// Nothing before the `:`.
     #[error("the zone name is empty")]
     EmptyZone,
 
@@ -103,6 +120,7 @@ pub enum ParseLineError {
     #[error("the quantity is not a number")]
     NotANumber(#[from] ParseIntError),
 
+    /// The text is well formed but the quantity is not allowed.
     #[error(transparent)]
     OutOfRange(#[from] BookingError),
 }

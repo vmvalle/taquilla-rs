@@ -11,16 +11,22 @@ use crate::money::Money;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShowKind {
+    /// Music: priced dynamically by occupancy.
     Concert,
+    /// Sports event: discounts for season passes.
     Sports,
+    /// Film: fixed price.
     Cinema,
 }
 
 /// A zone of a venue with its own capacity and base price.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zone {
+    /// Zone name (`floor`, `stand`...).
     pub name: String,
+    /// Places in the zone.
     pub capacity: u32,
+    /// Base price of one ticket.
     pub price: Money,
 }
 
@@ -32,7 +38,9 @@ pub struct Zone {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(from = "(u8, u8)", into = "(u8, u8)")]
 pub struct Seat {
+    /// Row number, from 1.
     pub row: u8,
+    /// Seat number within the row, from 1.
     pub number: u8,
 }
 
@@ -62,7 +70,10 @@ impl From<Seat> for (u8, u8) {
 #[serde(tag = "type", content = "layout", rename_all = "snake_case")]
 pub enum Capacity {
     /// Unnumbered standing room (e.g. a stadium stand sold as a whole).
-    General { capacity: u32 },
+    General {
+        /// Number of places.
+        capacity: u32,
+    },
     /// Zones with their own capacity (floor, stands...).
     Zones(Vec<Zone>),
     /// Numbered seats (cinema).
@@ -108,16 +119,22 @@ impl Capacity {
 /// Something you can buy tickets for: a concert, a match or a film.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Show {
+    /// Identifier of the show.
     pub id: ShowId,
+    /// Name shown to the public.
     pub title: String,
+    /// Concert, sports or cinema.
     pub kind: ShowKind,
+    /// City where it takes place.
     pub city: String,
+    /// Venue name.
     pub venue: String,
     /// Optional, and absent in older files: `default` fills in `None` when
     /// the field is missing, and `skip_serializing_if` leaves it out when
     /// writing, so old and new readers keep working.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Performances of the show; may be empty in older files.
     #[serde(default)]
     pub sessions: Vec<Session>,
 }
@@ -127,8 +144,11 @@ pub struct Show {
 /// `starts_at` travels as an RFC 3339 string (`"2027-03-14T21:00:00Z"`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
+    /// Identifier of the session.
     pub id: SessionId,
+    /// Start time, in UTC.
     pub starts_at: DateTime<Utc>,
+    /// How many places there are and how they are organized.
     pub capacity: Capacity,
 }
 

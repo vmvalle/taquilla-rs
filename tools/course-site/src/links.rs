@@ -53,7 +53,27 @@ fn split_needle(title: &str) -> (&str, usize) {
 
 /// Finds the item identified by `needle` in `source` and returns its line range,
 /// including the comments and attributes right above it.
+///
+/// A title `first .. last` spans from the item of `first` to the end of the
+/// first item of `last` found after it.
 pub fn locate(source: &str, title: &str) -> Option<LineRange> {
+    if let Some((first, last)) = title.split_once(" .. ") {
+        let from = locate_one(source, first)?;
+        let skipped: usize = source
+            .split_inclusive('\n')
+            .take(from.end)
+            .map(str::len)
+            .sum();
+        let to = locate_one(&source[skipped..], last)?;
+        return Some(LineRange {
+            start: from.start,
+            end: from.end + to.end,
+        });
+    }
+    locate_one(source, title)
+}
+
+fn locate_one(source: &str, title: &str) -> Option<LineRange> {
     let (needle, nth) = split_needle(title);
     let lines: Vec<&str> = source.lines().collect();
     let idx = lines
@@ -105,7 +125,8 @@ pub fn locate(source: &str, title: &str) -> Option<LineRange> {
             break;
         }
         let trimmed = line.trim_end();
-        if !opened && (trimmed.ends_with(';') || trimmed.ends_with(',')) {
+        let comment = trimmed.trim_start().starts_with("//");
+        if !opened && !comment && (trimmed.ends_with(';') || trimmed.ends_with(',')) {
             break;
         }
     }
@@ -433,6 +454,19 @@ impl Money {
             Some(LineRange { start: 1, end: 7 })
         );
         assert_eq!(locate(src, "fn t()"), Some(LineRange { start: 9, end: 15 }));
+    }
+
+    #[test]
+    fn spans_between_two_needles_and_whole_doc_blocks() {
+        let src = "//! Crate docs.\n//! use x;\n//! more\n\nmod a;\nmod b;\n\npub use a::A;\n";
+        assert_eq!(
+            locate(src, "//! Crate"),
+            Some(LineRange { start: 1, end: 3 })
+        );
+        assert_eq!(
+            locate(src, "mod a; .. pub use"),
+            Some(LineRange { start: 5, end: 8 })
+        );
     }
 
     #[test]

@@ -58,10 +58,13 @@ impl ShowRepository for InMemoryShowRepository {
 /// Why a show could not be published.
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum PublishError {
+    /// The title is empty or blank.
     #[error("the title is empty")]
     EmptyTitle,
+    /// The city is empty or blank.
     #[error("the city is empty")]
     EmptyCity,
+    /// Another show already has this id.
     #[error("show {0} already exists")]
     AlreadyExists(ShowId),
 }

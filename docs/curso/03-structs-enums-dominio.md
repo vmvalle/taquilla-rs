@@ -28,7 +28,7 @@
 
 ## Structs y `derive`
 
-Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L108-L123 "pub struct Show") es un struct con nombre de campos, como un `record`:
+Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L119-L140 "pub struct Show") es un struct con nombre de campos, como un `record`:
 
 ```compare
 --- java
@@ -61,7 +61,7 @@ pub struct Show {
 
 No siempre se puede derivar:
 
-- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L27-L37 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
+- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L33-L45 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
 - `Eq` exige igualdad total. Un struct con un `f64` solo puede ser `PartialEq`, porque `NaN != NaN`.
 
 ```rust,compile_fail
@@ -73,11 +73,11 @@ fn main() {}
 ```
 
 > [!TIP]
-> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L174-L177 "fn seat_is_two_bytes") lo confirma.
+> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L194-L197 "fn seat_is_two_bytes") lo confirma.
 
 ## Enums con datos
 
-[`ShowKind`](../../crates/domain/src/show.rs#L9-L17 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L51-L70 "pub enum Capacity"):
+[`ShowKind`](../../crates/domain/src/show.rs#L9-L20 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L59-L81 "pub enum Capacity"):
 
 ```rust
 pub enum Capacity {
@@ -109,7 +109,7 @@ pub enum Capacity {
 
 ## `match` exhaustivo
 
-[`Capacity::total`](../../crates/domain/src/show.rs#L73-L94 "pub fn total") calcula el aforo con un `match`:
+[`Capacity::total`](../../crates/domain/src/show.rs#L84-L105 "pub fn total") calcula el aforo con un `match`:
 
 ```rust
 pub fn total(&self) -> u32 {
@@ -144,8 +144,8 @@ fn main() {}
 
 Cuando solo interesa una variante, `match` es demasiado largo:
 
-- [`Capacity::zone`](../../crates/domain/src/show.rs#L96-L105 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
-- [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L176-L181 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
+- [`Capacity::zone`](../../crates/domain/src/show.rs#L107-L116 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
+- [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L202-L207 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
 - `if let Some(z) = capacity.zone("floor") { ... }` ejecuta el bloque solo si hay valor.
 
 ## `Option<T>`: adiós a `null`
@@ -174,7 +174,7 @@ fn main() {
 
 ## La máquina de estados de la reserva
 
-El ciclo de vida está en [`BookingStatus`](../../crates/domain/src/booking.rs#L87-L97 "pub enum BookingStatus"). Cada estado lleva exactamente los datos que tienen sentido en él: solo una reserva pendiente tiene fecha de caducidad y solo una cancelada tiene motivo.
+El ciclo de vida está en [`BookingStatus`](../../crates/domain/src/booking.rs#L95-L119 "pub enum BookingStatus"). Cada estado lleva exactamente los datos que tienen sentido en él: solo una reserva pendiente tiene fecha de caducidad y solo una cancelada tiene motivo.
 
 | Desde | Hacia |
 |-------|-------|
@@ -182,24 +182,24 @@ El ciclo de vida está en [`BookingStatus`](../../crates/domain/src/booking.rs#L
 | `Paid` | `Issued`, `Cancelled` (reembolso) |
 | `Issued`, `Expired`, `Cancelled` | ninguna (terminales) |
 
-La tabla vive en un único sitio, [`can_become`](../../crates/domain/src/booking.rs#L122-L137 "const fn can_become"), como un `matches!` sobre la pareja `(estado actual, estado siguiente)`. Los métodos públicos ([`mark_paid`](../../crates/domain/src/booking.rs#L183-L189 "pub fn mark_paid"), `expire`, `cancel`, `mark_issued`) delegan en [`transition`](../../crates/domain/src/booking.rs#L217-L227 "fn transition"), que devuelve `Result<(), InvalidTransition>`.
+La tabla vive en un único sitio, [`can_become`](../../crates/domain/src/booking.rs#L144-L159 "const fn can_become"), como un `matches!` sobre la pareja `(estado actual, estado siguiente)`. Los métodos públicos ([`mark_paid`](../../crates/domain/src/booking.rs#L209-L215 "pub fn mark_paid"), `expire`, `cancel`, `mark_issued`) delegan en [`transition`](../../crates/domain/src/booking.rs#L243-L253 "fn transition"), que devuelve `Result<(), InvalidTransition>`.
 
 Decisiones que merece la pena mirar:
 
-- El campo `status` de [`Booking`](../../crates/domain/src/booking.rs#L148-L157 "pub struct Booking {") es **privado**. Desde fuera del módulo solo se puede leer con [`status()`](../../crates/domain/src/booking.rs#L170-L174 "pub fn status") y cambiar con las transiciones. Un estado inválido no se puede escribir a mano. (La visibilidad se estudia en el capítulo 07).
-- [`InvalidTransition`](../../crates/domain/src/booking.rs#L140-L146 "pub struct InvalidTransition") guarda los nombres como `&'static str` obtenidos de [`BookingStatus::name`](../../crates/domain/src/booking.rs#L100-L111 "pub const fn name"). El plan original usaba `format!("{:?}", estado)`, que reserva memoria en cada error; los literales cuestan cero.
+- El campo `status` de [`Booking`](../../crates/domain/src/booking.rs#L172-L183 "pub struct Booking {") es **privado**. Desde fuera del módulo solo se puede leer con [`status()`](../../crates/domain/src/booking.rs#L196-L200 "pub fn status") y cambiar con las transiciones. Un estado inválido no se puede escribir a mano. (La visibilidad se estudia en el capítulo 07).
+- [`InvalidTransition`](../../crates/domain/src/booking.rs#L162-L170 "pub struct InvalidTransition") guarda los nombres como `&'static str` obtenidos de [`BookingStatus::name`](../../crates/domain/src/booking.rs#L122-L133 "pub const fn name"). El plan original usaba `format!("{:?}", estado)`, que reserva memoria en cada error; los literales cuestan cero.
 - `cancel(reason: impl Into<String>)` acepta tanto `&str` como `String`. Si quien llama ya tiene un `String`, se mueve sin copiar.
 - `is_overdue(now)` recibe la hora como parámetro en lugar de llamar a `Utc::now()`. Los tests controlan el reloj, y además el dominio no depende del reloj del sistema: `chrono` se usa [sin la característica `clock`](../../Cargo.toml#L16-L23 "chrono = ").
 
-El test [`transition_table`](../../crates/domain/src/booking.rs#L284-L326 "fn transition_table") recorre las 25 celdas de la tabla (5 estados de origen por 5 de destino) y comprueba también que, tras un error, el estado no cambia.
+El test [`transition_table`](../../crates/domain/src/booking.rs#L310-L352 "fn transition_table") recorre las 25 celdas de la tabla (5 estados de origen por 5 de destino) y comprueba también que, tras un error, el estado no cambia.
 
 ## La alternativa: *typestate*
 
 El enum comprueba las transiciones **en ejecución**. Con *typestate*, el estado es parte del tipo y una transición inválida **no existe** como método. Está en [`typestate.rs`](../../crates/domain/src/typestate.rs):
 
-- Cada estado es un struct: [`Pending`](../../crates/domain/src/typestate.rs#L34-L38 "pub struct Pending"), [`Paid`](../../crates/domain/src/typestate.rs#L40-L42 "pub struct Paid")...
-- [`TypedBooking<S>`](../../crates/domain/src/typestate.rs#L71-L77 "pub struct TypedBooking") es genérico en su estado.
-- [`impl TypedBooking<Pending>`](../../crates/domain/src/typestate.rs#L96-L126 "impl TypedBooking<Pending>") ofrece `pay`, `expire` y `cancel`; [`impl TypedBooking<Paid>`](../../crates/domain/src/typestate.rs#L128-L142 "impl TypedBooking<Paid>") ofrece `issue` y `refund`. Llamar a `issue` sobre una reserva pendiente es un error de compilación (`E0599`), verificado con un doctest `compile_fail`.
+- Cada estado es un struct: [`Pending`](../../crates/domain/src/typestate.rs#L35-L40 "pub struct Pending"), [`Paid`](../../crates/domain/src/typestate.rs#L42-L44 "pub struct Paid")...
+- [`TypedBooking<S>`](../../crates/domain/src/typestate.rs#L75-L83 "pub struct TypedBooking") es genérico en su estado.
+- [`impl TypedBooking<Pending>`](../../crates/domain/src/typestate.rs#L102-L132 "impl TypedBooking<Pending>") ofrece `pay`, `expire` y `cancel`; [`impl TypedBooking<Paid>`](../../crates/domain/src/typestate.rs#L134-L148 "impl TypedBooking<Paid>") ofrece `issue` y `refund`. Llamar a `issue` sobre una reserva pendiente es un error de compilación (`E0599`), verificado con un doctest `compile_fail`.
 
 ```rust,compile_fail
 struct Pending;
@@ -220,7 +220,7 @@ fn main() {
 ```
 
 > [!IMPORTANT]
-> **Tipos de tamaño cero y traits sellados.** `Paid` y `Expired` no tienen campos: ocupan **0 bytes** y desaparecen del binario, como comprueba el test [`marker_states_cost_no_memory`](../../crates/domain/src/typestate.rs#L176-L184 "fn marker_states_cost_no_memory"). Java no tiene tipos de tamaño cero: todo objeto tiene cabecera. Además, el trait [`State`](../../crates/domain/src/typestate.rs#L31-L32 "pub trait State") depende de un trait privado `Sealed`, así que nadie fuera del crate puede inventar estados nuevos; es el equivalente de `sealed ... permits`, conseguido con visibilidad.
+> **Tipos de tamaño cero y traits sellados.** `Paid` y `Expired` no tienen campos: ocupan **0 bytes** y desaparecen del binario, como comprueba el test [`marker_states_cost_no_memory`](../../crates/domain/src/typestate.rs#L182-L190 "fn marker_states_cost_no_memory"). Java no tiene tipos de tamaño cero: todo objeto tiene cabecera. Además, el trait [`State`](../../crates/domain/src/typestate.rs#L32-L33 "pub trait State") depende de un trait privado `Sealed`, así que nadie fuera del crate puede inventar estados nuevos; es el equivalente de `sealed ... permits`, conseguido con visibilidad.
 
 ¿Cuándo usar cada uno?
 

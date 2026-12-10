@@ -27,7 +27,7 @@
 
 ## El catálogo
 
-[`Catalog`](../../crates/domain/src/catalog.rs#L56-L66 "pub struct Catalog") guarda los espectáculos en tres colecciones:
+[`Catalog`](../../crates/domain/src/catalog.rs#L60-L70 "pub struct Catalog") guarda los espectáculos en tres colecciones:
 
 ```rust
 pub struct Catalog {
@@ -38,25 +38,25 @@ pub struct Catalog {
 ```
 
 - **`Vec<Show>`** conserva el orden y guarda los espectáculos contiguos en memoria: recorrerlos es lo más rápido que puede hacer una CPU.
-- **`HashMap<ShowId, usize>`** convierte la búsqueda por id ([`find`](../../crates/domain/src/catalog.rs#L219-L223 "fn find")) en O(1). Guarda la **posición**, no una copia ni una referencia: un struct no puede contener referencias a sí mismo (lo verás en el capítulo 08).
+- **`HashMap<ShowId, usize>`** convierte la búsqueda por id ([`find`](../../crates/domain/src/catalog.rs#L223-L227 "fn find")) en O(1). Guarda la **posición**, no una copia ni una referencia: un struct no puede contener referencias a sí mismo (lo verás en el capítulo 08).
 - **`Vec<SearchKey>`** precalcula el título y la ciudad en minúsculas **una vez**, al insertar. Así una búsqueda no crea un `String` nuevo por cada espectáculo que visita. Es la optimización más rentable del módulo.
 
-[`insert`](../../crates/domain/src/catalog.rs#L207-L217 "fn insert") mantiene las tres colecciones sincronizadas con la API `entry`, y [`from_shows`](../../crates/domain/src/catalog.rs#L75-L94 "pub fn from_shows") reserva la capacidad exacta con `with_capacity` antes de llenarlas: ni una realocación.
+[`insert`](../../crates/domain/src/catalog.rs#L211-L221 "fn insert") mantiene las tres colecciones sincronizadas con la API `entry`, y [`from_shows`](../../crates/domain/src/catalog.rs#L79-L98 "pub fn from_shows") reserva la capacidad exacta con `with_capacity` antes de llenarlas: ni una realocación.
 
-`Catalog` implementa el trait [`ShowRepository`](../../crates/domain/src/repository.rs#L12-L19 "pub trait ShowRepository") del capítulo 05, así que [`publish`](../../crates/domain/src/repository.rs#L69-L91 "pub fn publish") funciona con él sin cambiar una línea.
+`Catalog` implementa el trait [`ShowRepository`](../../crates/domain/src/repository.rs#L12-L19 "pub trait ShowRepository") del capítulo 05, así que [`publish`](../../crates/domain/src/repository.rs#L72-L94 "pub fn publish") funciona con él sin cambiar una línea.
 
 > [!NOTE]
 > **Así evolucionó.** Ahora que `Show` lleva su propio `id`, `ShowRepository::insert` y `publish` reciben solo el espectáculo.
 
 ## Iteradores perezosos
 
-[`search`](../../crates/domain/src/catalog.rs#L133-L154 "pub fn search") devuelve un iterador, no un `Vec`:
+[`search`](../../crates/domain/src/catalog.rs#L137-L158 "pub fn search") devuelve un iterador, no un `Vec`:
 
 ```rust
 pub fn search(&self, filter: &Filter) -> impl Iterator<Item = &Show> + use<'_> {
     let kind = filter.kind;
-    let city = normalized(filter.city.as_deref());
-    let text = normalized(filter.text.as_deref());
+    let city = filter.city.as_deref().and_then(search_key);
+    let text = filter.text.as_deref().and_then(search_key);
 
     self.shows
         .iter()
@@ -87,10 +87,11 @@ Como en los `Stream` de Java, pero sin objetos intermedios en el montón: el com
 
 Detalles del código:
 
+- **`and_then(search_key)`** pasa a minúsculas cada criterio una sola vez y descarta los que están en blanco ([`search_key`](../../crates/domain/src/text.rs#L43-L50 "pub(crate) fn search_key")).
 - **`zip`** recorre `shows` y `keys` en paralelo, por parejas.
 - **`is_none_or`** expresa «sin criterio o se cumple»: `None` deja pasar todo.
 - **`as_deref()`** convierte `Option<String>` en `Option<&str>` sin copiar.
-- **`+ use<'_>`** declara que el iterador solo toma prestado `self`, no `filter`. Sin esa anotación, Rust 2024 asumiría que también depende de `filter`, y quien llama tendría que mantenerlo vivo. El test [`the_iterator_outlives_the_filter`](../../crates/domain/src/catalog.rs#L339-L347 "fn the_iterator_outlives_the_filter") lo comprueba. Los *lifetimes* se explican a fondo en el capítulo 08.
+- **`+ use<'_>`** declara que el iterador solo toma prestado `self`, no `filter`. Sin esa anotación, Rust 2024 asumiría que también depende de `filter`, y quien llama tendría que mantenerlo vivo. El test [`the_iterator_outlives_the_filter`](../../crates/domain/src/catalog.rs#L335-L343 "fn the_iterator_outlives_the_filter") lo comprueba. Los *lifetimes* se explican a fondo en el capítulo 08.
 
 ### `iter()`, `iter_mut()`, `into_iter()`
 
@@ -100,7 +101,7 @@ Detalles del código:
 | `v.iter_mut()` | `&mut T` | Sigue disponible y se modifica | `for x in &mut v` |
 | `v.into_iter()` | `T` | **Consumido** | `for x in v` |
 
-[`from_shows`](../../crates/domain/src/catalog.rs#L75-L94 "pub fn from_shows") usa `for show in shows`: consume el `Vec` recibido y **mueve** cada `Show` al catálogo, sin clonarlo.
+[`from_shows`](../../crates/domain/src/catalog.rs#L79-L98 "pub fn from_shows") usa `for show in shows`: consume el `Vec` recibido y **mueve** cada `Show` al catálogo, sin clonarlo.
 
 ## Closures: `Fn`, `FnMut` y `FnOnce`
 
@@ -135,7 +136,7 @@ fn main() {
 }
 ```
 
-**`move`** obliga a capturar por valor aunque solo se lea. En [`search`](../../crates/domain/src/catalog.rs#L133-L154 "pub fn search") es imprescindible: `city` y `text` son variables locales que mueren al salir de la función, pero el iterador que las usa sobrevive. Sin `move` el compilador rechaza el código («closure may outlive the current function»). Lo mismo pasará al enviar closures a otros hilos o tareas en el capítulo 09.
+**`move`** obliga a capturar por valor aunque solo se lea. En [`search`](../../crates/domain/src/catalog.rs#L137-L158 "pub fn search") es imprescindible: `city` y `text` son variables locales que mueren al salir de la función, pero el iterador que las usa sobrevive. Sin `move` el compilador rechaza el código («closure may outlive the current function»). Lo mismo pasará al enviar closures a otros hilos o tareas en el capítulo 09.
 
 > [!IMPORTANT]
 > **El tipo del closure dice cómo captura.** En Java todas las lambdas son iguales para el compilador. En Rust, `Fn`, `FnMut` y `FnOnce` son traits distintos, y una función que recibe un closure declara cuál acepta. `sort_unstable_by_key` pide `FnMut` porque llama muchas veces; `thread::spawn` pide `FnOnce + Send + 'static` porque lo ejecuta una vez en otro hilo. El compilador comprueba que tu closure cumple, sin coste en ejecución.
@@ -144,20 +145,20 @@ fn main() {
 
 El plan pide reescribir un bucle como cadena, y al revés. El catálogo tiene un ejemplo de cada:
 
-- [`total_places`](../../crates/domain/src/catalog.rs#L176-L187 "pub fn total_places") era un bucle doble con acumulador. Como cadena (`flat_map` + `map` + `sum`) se lee como la definición: «la suma del aforo de cada sesión de cada espectáculo». El test [`total_places_adds_every_session`](../../crates/domain/src/catalog.rs#L414-L427 "fn total_places_adds_every_session") compara las dos versiones.
-- [`by_kind`](../../crates/domain/src/catalog.rs#L156-L167 "pub fn by_kind") agrupa con un bucle y `entry(..).or_default().push(..)`. La versión con `fold` existe, pero arrastra el mapa como acumulador y es más difícil de leer.
+- [`total_places`](../../crates/domain/src/catalog.rs#L180-L191 "pub fn total_places") era un bucle doble con acumulador. Como cadena (`flat_map` + `map` + `sum`) se lee como la definición: «la suma del aforo de cada sesión de cada espectáculo». El test [`total_places_adds_every_session`](../../crates/domain/src/catalog.rs#L410-L423 "fn total_places_adds_every_session") compara las dos versiones.
+- [`by_kind`](../../crates/domain/src/catalog.rs#L160-L171 "pub fn by_kind") agrupa con un bucle y `entry(..).or_default().push(..)`. La versión con `fold` existe, pero arrastra el mapa como acumulador y es más difícil de leer.
 
 Regla práctica: cadena cuando cada paso es una transformación con nombre (`filter`, `map`, `sum`); bucle cuando hay estado mutable que se actualiza en cada vuelta o efectos laterales. Si una cadena pasa de cuatro o cinco pasos, extrae una función con nombre.
 
-[`upcoming`](../../crates/domain/src/catalog.rs#L189-L203 "pub fn upcoming") combina ambos estilos: una cadena para aplanar y filtrar sesiones, y después `sort_unstable_by_key` y `truncate` sobre el `Vec`. La ordenación *unstable* es más rápida y no reserva memoria extra; solo puede cambiar el orden entre elementos iguales, que aquí da igual.
+[`upcoming`](../../crates/domain/src/catalog.rs#L193-L207 "pub fn upcoming") combina ambos estilos: una cadena para aplanar y filtrar sesiones, y después `sort_unstable_by_key` y `truncate` sobre el `Vec`. La ordenación *unstable* es más rápida y no reserva memoria extra; solo puede cambiar el orden entre elementos iguales, que aquí da igual.
 
 ## Conjuntos ordenados
 
-[`cities`](../../crates/domain/src/catalog.rs#L169-L174 "pub fn cities") devuelve un `BTreeSet<&str>`: sin duplicados, ordenado y sin copiar ningún texto (cada `&str` apunta al `String` del catálogo). Un `HashSet` serviría para quitar duplicados, pero itera en un orden **no determinista**, distinto en cada ejecución. Si el orden importa (una respuesta JSON, un test), usa `BTreeMap`/`BTreeSet`.
+[`cities`](../../crates/domain/src/catalog.rs#L173-L178 "pub fn cities") devuelve un `BTreeSet<&str>`: sin duplicados, ordenado y sin copiar ningún texto (cada `&str` apunta al `String` del catálogo). Un `HashSet` serviría para quitar duplicados, pero itera en un orden **no determinista**, distinto en cada ejecución. Si el orden importa (una respuesta JSON, un test), usa `BTreeMap`/`BTreeSet`.
 
 ## Paginar sin `panic`
 
-[`page`](../../crates/domain/src/catalog.rs#L226-L244 "pub fn page<T>") es genérica sobre `T` y devuelve un *slice* del original:
+[`page`](../../crates/domain/src/catalog.rs#L230-L248 "pub fn page<T>") es genérica sobre `T` y devuelve un *slice* del original:
 
 ```rust
 pub fn page<T>(items: &[T], number: usize, size: usize) -> &[T] {
@@ -167,7 +168,7 @@ pub fn page<T>(items: &[T], number: usize, size: usize) -> &[T] {
 }
 ```
 
-`items[a..b]` hace `panic` si el rango se sale. Aquí nunca ocurre: `saturating_mul` no desborda con números absurdos (`page(&all, usize::MAX, usize::MAX)` devuelve un *slice* vacío) y `min` recorta al final. Cuando no puedas garantizarlo, usa `items.get(a..b)`, que devuelve `Option`. Ese es el estilo de [`find`](../../crates/domain/src/catalog.rs#L219-L223 "fn find"), que usa `get` aunque el índice debería ser válido siempre.
+`items[a..b]` hace `panic` si el rango se sale. Aquí nunca ocurre: `saturating_mul` no desborda con números absurdos (`page(&all, usize::MAX, usize::MAX)` devuelve un *slice* vacío) y `min` recorta al final. Cuando no puedas garantizarlo, usa `items.get(a..b)`, que devuelve `Option`. Ese es el estilo de [`find`](../../crates/domain/src/catalog.rs#L223-L227 "fn find"), que usa `get` aunque el índice debería ser válido siempre.
 
 ## serde: JSON con forma controlada
 
@@ -177,11 +178,11 @@ Los atributos `#[serde(...)]` deciden la forma del JSON. Cada uno resuelve un pr
 
 | Atributo | Dónde | Efecto |
 |----------|-------|--------|
-| `rename_all = "snake_case"` | [`ShowKind`](../../crates/domain/src/show.rs#L9-L17 "pub enum ShowKind") | `Concert` ↔ `"concert"` |
+| `rename_all = "snake_case"` | [`ShowKind`](../../crates/domain/src/show.rs#L9-L20 "pub enum ShowKind") | `Concert` ↔ `"concert"` |
 | `transparent` | [`Money`](../../crates/domain/src/money.rs#L10-L24 "pub struct Money") y [los ids](../../crates/domain/src/ids.rs#L18-L23 "pub struct $name") | El newtype desaparece: `4500` y `"5b0f…"` en vez de `{"cents": 4500}` |
-| `from`/`into` | [`Seat`](../../crates/domain/src/show.rs#L27-L37 "pub struct Seat") | Un asiento es `[fila, número]`: un tercio del tamaño |
-| `tag` + `content` | [`Capacity`](../../crates/domain/src/show.rs#L51-L70 "pub enum Capacity") | `{"type": "zones", "layout": [...]}` |
-| `default` | [`Show`](../../crates/domain/src/show.rs#L108-L123 "pub struct Show") | Un campo que falta toma su valor por defecto |
+| `from`/`into` | [`Seat`](../../crates/domain/src/show.rs#L33-L45 "pub struct Seat") | Un asiento es `[fila, número]`: un tercio del tamaño |
+| `tag` + `content` | [`Capacity`](../../crates/domain/src/show.rs#L59-L81 "pub enum Capacity") | `{"type": "zones", "layout": [...]}` |
+| `default` | [`Show`](../../crates/domain/src/show.rs#L119-L140 "pub struct Show") | Un campo que falta toma su valor por defecto |
 | `skip_serializing_if` | `Show::description` | No escribe `"description": null` |
 
 ### Cuatro formas de serializar un enum
@@ -195,13 +196,13 @@ serde admite cuatro representaciones para un enum con datos. Así quedaría `Cap
 | Adyacente | `tag = "type", content = "layout"` | `{"type": "general", "layout": {"capacity": 500}}` |
 | Sin etiqueta | `untagged` | `{"capacity": 500}` |
 
-El plan proponía la interna. No sirve aquí: `Zones(Vec<Zone>)` contiene una **lista**, y una lista no tiene campos junto a los que poner `"type"`. La adyacente funciona con cualquier variante y sigue siendo legible. El test [`json_shapes`](../../crates/domain/src/show.rs#L179-L195 "fn json_shapes") fija la forma exacta de cada una.
+El plan proponía la interna. No sirve aquí: `Zones(Vec<Zone>)` contiene una **lista**, y una lista no tiene campos junto a los que poner `"type"`. La adyacente funciona con cualquier variante y sigue siendo legible. El test [`json_shapes`](../../crates/domain/src/show.rs#L199-L215 "fn json_shapes") fija la forma exacta de cada una.
 
 ### Evolucionar el formato sin romper datos
 
-`description` y `sessions` llevan `#[serde(default)]`: un JSON antiguo sin esos campos se sigue leyendo. El test [`show_round_trip_and_optional_fields`](../../crates/domain/src/show.rs#L197-L215 "fn show_round_trip_and_optional_fields") lo comprueba con un documento «viejo». Al revés, un campo desconocido se ignora por defecto; `#[serde(deny_unknown_fields)]` lo convertiría en error, útil para configuraciones pero peligroso entre servicios que se despliegan por separado.
+`description` y `sessions` llevan `#[serde(default)]`: un JSON antiguo sin esos campos se sigue leyendo. El test [`show_round_trip_and_optional_fields`](../../crates/domain/src/show.rs#L217-L235 "fn show_round_trip_and_optional_fields") lo comprueba con un documento «viejo». Al revés, un campo desconocido se ignora por defecto; `#[serde(deny_unknown_fields)]` lo convertiría en error, útil para configuraciones pero peligroso entre servicios que se despliegan por separado.
 
-Un valor inválido, en cambio, es siempre un error con mensaje útil ([`unknown_kind_is_rejected`](../../crates/domain/src/show.rs#L217-L221 "fn unknown_kind_is_rejected")):
+Un valor inválido, en cambio, es siempre un error con mensaje útil ([`unknown_kind_is_rejected`](../../crates/domain/src/show.rs#L237-L241 "fn unknown_kind_is_rejected")):
 
 ```text
 unknown variant `opera`, expected one of `concert`, `sports`, `cinema`
@@ -209,7 +210,7 @@ unknown variant `opera`, expected one of `concert`, `sports`, `cinema`
 
 ### Cargar el catálogo
 
-[`from_json`](../../crates/domain/src/catalog.rs#L96-L104 "pub fn from_json") es una línea de serde y otra de validación. [`CatalogError`](../../crates/domain/src/catalog.rs#L30-L37 "pub enum CatalogError") envuelve el error de `serde_json` con `#[from]` (capítulo 04) y añade el caso de ids duplicados, que serde no puede detectar.
+[`from_json`](../../crates/domain/src/catalog.rs#L100-L108 "pub fn from_json") es una línea de serde y otra de validación. [`CatalogError`](../../crates/domain/src/catalog.rs#L32-L41 "pub enum CatalogError") envuelve el error de `serde_json` con `#[from]` (capítulo 04) y añade el caso de ids duplicados, que serde no puede detectar.
 
 ```compare
 --- java
@@ -223,7 +224,7 @@ List<Show> shows = mapper.readValue(json,
 let shows: Vec<Show> = serde_json::from_str(json)?;
 ```
 
-El catálogo de ejemplo, [`data/seed.json`](../../data/seed.json), tiene 12 espectáculos (cuatro de cada tipo) en Madrid, Barcelona y Sevilla, con sesiones de aforo general, por zonas y con butacas numeradas. El test [`seed_has_four_shows_of_each_kind_in_three_cities`](../../crates/domain/src/catalog.rs#L275-L287 "fn seed_has_four_shows_of_each_kind_in_three_cities") lo carga con `include_str!` en cada `cargo test`, así que un error en el fichero rompe la CI.
+El catálogo de ejemplo, [`data/seed.json`](../../data/seed.json), tiene 12 espectáculos (cuatro de cada tipo) en Madrid, Barcelona y Sevilla, con sesiones de aforo general, por zonas y con butacas numeradas. El test [`seed_has_four_shows_of_each_kind_in_three_cities`](../../crates/domain/src/catalog.rs#L271-L283 "fn seed_has_four_shows_of_each_kind_in_three_cities") lo carga con `include_str!` en cada `cargo test`, así que un error en el fichero rompe la CI.
 
 ## Pruébalo tú
 
@@ -303,4 +304,4 @@ Experimentos:
 
 ---
 
-Anterior: [05 · Traits y genéricos](05-traits-genericos.md) · [Índice](README.md) · Siguiente: 07 · Módulos, tests y documentación
+Anterior: [05 · Traits y genéricos](05-traits-genericos.md) · [Índice](README.md) · Siguiente: [07 · Módulos, tests y documentación](07-modulos-tests.md)
