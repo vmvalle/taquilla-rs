@@ -2,6 +2,10 @@
 
 pub mod booking;
 pub mod error;
+pub mod ids;
+pub mod money;
+pub mod pricing;
+pub mod repository;
 pub mod show;
 pub mod text;
 pub mod typestate;

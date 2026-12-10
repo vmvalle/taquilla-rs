@@ -2,41 +2,42 @@
 
 use chrono::{DateTime, Utc};
 
+use crate::error::BookingError;
+pub use crate::ids::BookingId;
+use crate::money::Money;
+
 /// One line of a booking: how many tickets of a zone, at which unit price.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookingLine {
     pub zone: String,
     pub quantity: u32,
-    pub unit_price_cents: u64,
+    pub unit_price: Money,
 }
 
-/// Total of a booking in cents.
+/// Total of a booking, or `None` if it does not fit in a [`Money`].
 ///
 /// Takes a *slice* (`&[BookingLine]`): a borrowed view of the lines. It
 /// accepts a `&Vec<BookingLine>`, an array or a sub-range without copying
 /// anything, and the caller keeps ownership.
 ///
 /// ```
-/// use taquilla_domain::booking::{BookingLine, total_cents};
+/// use taquilla_domain::booking::{BookingLine, total};
+/// use taquilla_domain::money::Money;
 ///
 /// let lines = vec![
-///     BookingLine { zone: "floor".into(), quantity: 2, unit_price_cents: 4_500 },
-///     BookingLine { zone: "stand".into(), quantity: 1, unit_price_cents: 3_000 },
+///     BookingLine { zone: "floor".into(), quantity: 2, unit_price: Money::from_cents(4_500) },
+///     BookingLine { zone: "stand".into(), quantity: 1, unit_price: Money::from_cents(3_000) },
 /// ];
-/// assert_eq!(total_cents(&lines), 12_000);
+/// assert_eq!(total(&lines), Some(Money::from_cents(12_000)));
 /// assert_eq!(lines.len(), 2); // still ours: it was only borrowed
 /// ```
 #[must_use]
-pub fn total_cents(lines: &[BookingLine]) -> u64 {
-    lines
-        .iter()
-        .map(|line| u64::from(line.quantity) * line.unit_price_cents)
-        .sum()
+pub fn total(lines: &[BookingLine]) -> Option<Money> {
+    // `try_fold` stops at the first `None`: checked arithmetic without loops.
+    lines.iter().try_fold(Money::ZERO, |acc, line| {
+        acc.checked_add(line.unit_price.checked_mul(line.quantity)?)
+    })
 }
-
-/// Temporary identifier; becomes a `Uuid` newtype in module 05.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct BookingId(pub u64);
 
 /// A booking that has not been paid yet.
 #[derive(Debug)]
@@ -51,7 +52,7 @@ pub struct PendingBooking {
 pub struct PaidBooking {
     pub id: BookingId,
     pub lines: Vec<BookingLine>,
-    pub total_cents: u64,
+    pub total: Money,
 }
 
 impl PendingBooking {
@@ -63,20 +64,23 @@ impl PendingBooking {
     /// `lines` vector is moved too: its heap buffer is reused, not copied.
     ///
     /// ```compile_fail,E0382
-    /// use taquilla_domain::booking::{BookingId, PendingBooking};
+    /// use taquilla_domain::booking::PendingBooking;
+    /// use taquilla_domain::ids::BookingId;
     ///
-    /// let pending = PendingBooking { id: BookingId(7), lines: Vec::new() };
+    /// let pending = PendingBooking { id: BookingId::from(uuid::Uuid::nil()), lines: Vec::new() };
     /// let paid = pending.pay();
     /// let again = pending.pay(); // error[E0382]: use of moved value
     /// ```
-    #[must_use]
-    pub fn pay(self) -> PaidBooking {
-        let total_cents = total_cents(&self.lines);
-        PaidBooking {
+    ///
+    /// # Errors
+    /// [`BookingError::AmountOverflow`] if the total does not fit.
+    pub fn pay(self) -> Result<PaidBooking, BookingError> {
+        let total = total(&self.lines).ok_or(BookingError::AmountOverflow)?;
+        Ok(PaidBooking {
             id: self.id,
             lines: self.lines,
-            total_cents,
-        }
+            total,
+        })
     }
 }
 
@@ -227,29 +231,33 @@ impl Booking {
 mod tests {
     use super::*;
 
-    fn line(zone: &str, quantity: u32, unit_price_cents: u64) -> BookingLine {
+    fn line(zone: &str, quantity: u32, cents: i64) -> BookingLine {
         BookingLine {
             zone: zone.to_owned(),
             quantity,
-            unit_price_cents,
+            unit_price: Money::from_cents(cents),
         }
+    }
+
+    fn id(n: u128) -> BookingId {
+        BookingId::from(uuid::Uuid::from_u128(n))
     }
 
     #[test]
     fn total_of_several_lines() {
         let lines = [line("floor", 2, 4_500), line("stand", 3, 2_000)];
-        assert_eq!(total_cents(&lines), 15_000);
+        assert_eq!(total(&lines), Some(Money::from_cents(15_000)));
     }
 
     #[test]
     fn total_of_no_lines_is_zero() {
-        assert_eq!(total_cents(&[]), 0);
+        assert_eq!(total(&[]), Some(Money::ZERO));
     }
 
     #[test]
     fn total_of_a_sub_slice() {
         let lines = [line("a", 1, 100), line("b", 1, 200), line("c", 1, 400)];
-        assert_eq!(total_cents(&lines[1..]), 600);
+        assert_eq!(total(&lines[1..]), Some(Money::from_cents(600)));
     }
 
     fn at(hour: u32) -> DateTime<Utc> {
@@ -258,7 +266,7 @@ mod tests {
     }
 
     fn booking_in(status: &BookingStatus) -> Booking {
-        let mut booking = Booking::new(BookingId(1), Vec::new(), at(12));
+        let mut booking = Booking::new(id(1), Vec::new(), at(12));
         booking.status = status.clone();
         booking
     }
@@ -319,7 +327,7 @@ mod tests {
 
     #[test]
     fn happy_path_pending_paid_issued() {
-        let mut booking = Booking::new(BookingId(9), Vec::new(), at(12));
+        let mut booking = Booking::new(id(9), Vec::new(), at(12));
         booking.mark_paid().unwrap();
         booking.mark_issued(3).unwrap();
         assert!(matches!(
@@ -331,24 +339,35 @@ mod tests {
 
     #[test]
     fn overdue_depends_on_the_injected_clock() {
-        let booking = Booking::new(BookingId(1), Vec::new(), at(12));
+        let booking = Booking::new(id(1), Vec::new(), at(12));
         assert!(!booking.is_overdue(at(11)));
         assert!(booking.is_overdue(at(12)));
         assert!(booking.is_overdue(at(13)));
     }
 
     #[test]
+    fn total_detects_overflow() {
+        let lines = [line("a", 2, i64::MAX)];
+        assert_eq!(total(&lines), None);
+        let pending = PendingBooking {
+            id: id(1),
+            lines: lines.to_vec(),
+        };
+        assert_eq!(pending.pay().unwrap_err(), BookingError::AmountOverflow);
+    }
+
+    #[test]
     fn pay_keeps_id_and_lines() {
         let pending = PendingBooking {
-            id: BookingId(42),
+            id: id(42),
             lines: vec![line("floor", 2, 4_500)],
         };
         let lines_ptr = pending.lines.as_ptr();
 
-        let paid = pending.pay();
+        let paid = pending.pay().unwrap();
 
-        assert_eq!(paid.id, BookingId(42));
-        assert_eq!(paid.total_cents, 9_000);
+        assert_eq!(paid.id, id(42));
+        assert_eq!(paid.total, Money::from_cents(9_000));
         // Moving a Vec moves three words (pointer, length, capacity): the
         // heap buffer with the lines is the very same one.
         assert_eq!(paid.lines.as_ptr(), lines_ptr);

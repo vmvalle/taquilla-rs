@@ -10,6 +10,8 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::booking::InvalidTransition;
+use crate::ids::SessionId;
+use crate::show::ShowKind;
 
 /// Maximum number of tickets in a single booking.
 pub const MAX_TICKETS_PER_BOOKING: u32 = 8;
@@ -21,7 +23,7 @@ pub const MAX_TICKETS_PER_BOOKING: u32 = 8;
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum BookingError {
     #[error("session {0} does not exist")]
-    SessionNotFound(u64),
+    SessionNotFound(SessionId),
 
     #[error("not enough capacity: requested {requested}, available {available}")]
     InsufficientCapacity { requested: u32, available: u32 },
@@ -34,6 +36,12 @@ pub enum BookingError {
     /// inner message.
     #[error(transparent)]
     InvalidTransition(#[from] InvalidTransition),
+
+    #[error("no pricing policy for {0:?} shows")]
+    NoPricingPolicy(ShowKind),
+
+    #[error("the amount is too large")]
+    AmountOverflow,
 }
 
 /// Checks that a requested quantity is within the allowed range.
@@ -186,9 +194,10 @@ mod tests {
 
     #[test]
     fn messages_are_readable() {
+        let session = SessionId::from(uuid::Uuid::from_u128(7));
         assert_eq!(
-            BookingError::SessionNotFound(7).to_string(),
-            "session 7 does not exist"
+            BookingError::SessionNotFound(session).to_string(),
+            "session 00000000-0000-0000-0000-000000000007 does not exist"
         );
         assert_eq!(
             BookingError::InsufficientCapacity {
