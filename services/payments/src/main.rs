@@ -32,6 +32,10 @@ struct Config {
     /// Longest time a charge may take, in milliseconds.
     #[serde(default = "default_timeout_ms")]
     payments_timeout_ms: u64,
+    /// Charges in progress at once. Each one holds a database connection
+    /// while it waits for the gateway, so keep it below the pool size (10).
+    #[serde(default = "default_concurrency")]
+    payments_concurrency: usize,
     /// `/health`, `/ready` and `/metrics`.
     #[serde(default = "default_admin_addr")]
     admin_addr: String,
@@ -39,6 +43,10 @@ struct Config {
 
 const fn default_timeout_ms() -> u64 {
     2_000
+}
+
+const fn default_concurrency() -> usize {
+    8
 }
 
 fn default_admin_addr() -> String {
@@ -70,7 +78,8 @@ async fn main() -> anyhow::Result<()> {
     let admin = admin::serve(&config.admin_addr, checks, token.clone().cancelled_owned()).await?;
     let relay = bus::spawn_relay(pool.clone(), js.clone(), token.clone());
     let timeout = Duration::from_millis(config.payments_timeout_ms);
-    let handler = PaymentsHandler::new(SimulatedGateway, timeout, Arc::new(SystemClock));
+    let handler = PaymentsHandler::new(SimulatedGateway, timeout, Arc::new(SystemClock))
+        .with_concurrency(config.payments_concurrency);
     let consumer = bus::spawn_consumer(js, CONSUMER, &SUBJECTS, pool, handler, token.clone())
         .await
         .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;

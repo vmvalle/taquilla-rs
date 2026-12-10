@@ -138,8 +138,8 @@ sequenceDiagram
     C-->>N: ack
 ```
 
-1. El servicio escribe el cambio y el evento en la tabla `outbox` en la **misma transacción** ([`outbox::enqueue`](../../crates/events/src/outbox.rs#L21-L53 "pub async fn enqueue")).
-2. Una tarea en segundo plano del propio servicio, el [*relay*](../../crates/events/src/outbox.rs#L166-L208 "pub async fn relay"), publica las filas pendientes en NATS cada 250 ms y las marca como publicadas. JetStream descarta duplicados con el mismo id durante dos minutos.
+1. El servicio escribe el cambio y el evento en la tabla `outbox` en la **misma transacción** ([`outbox::enqueue`](../../crates/events/src/outbox.rs#L22-L55 "pub async fn enqueue")).
+2. Una tarea en segundo plano del propio servicio, el [*relay*](../../crates/events/src/outbox.rs#L169-L211 "pub async fn relay"), publica las filas pendientes en NATS cada 250 ms y las marca como publicadas. JetStream descarta duplicados con el mismo id durante dos minutos.
 3. Cada consumidor es **durable**: si está caído, los eventos lo esperan en el stream. La entrega es *al menos una vez*, así que cada consumidor anota en `processed_events` los ids que ya aplicó y descarta los repetidos ([`consumer`](../../crates/events/src/consumer.rs#L1 "//! Idempotent")).
 4. Un evento que falla cinco veces va a la cola de mensajes muertos, `taquilla.dlq.<consumidor>`, para revisarlo sin bloquear a los siguientes.
 
@@ -190,7 +190,7 @@ Ninguna consulta de un servicio une sus tablas con las de otro. Por eso pasar a 
 
 ### Cómo sabe `booking` qué vender
 
-El catálogo es el dueño de los espectáculos y sus sesiones; `booking` es el dueño de las plazas vendidas. Para vender, `booking` necesita de cada sesión el aforo, el precio base y el tipo de espectáculo (para la política de precio). No los lee de las tablas del catálogo ni se los pide en cada reserva: le llegan **dentro del evento** `ShowPublished`, que lleva una [`PublishedSession`](../../crates/events/src/event.rs#L146-L160 "pub struct PublishedSession") por sesión, y [`inventory::stock`](../../services/booking/src/inventory.rs#L15-L59 "pub async fn stock") las guarda en su tabla `inventory`.
+El catálogo es el dueño de los espectáculos y sus sesiones; `booking` es el dueño de las plazas vendidas. Para vender, `booking` necesita de cada sesión el aforo, el precio base y el tipo de espectáculo (para la política de precio). No los lee de las tablas del catálogo ni se los pide en cada reserva: le llegan **dentro del evento** `ShowPublished`, que lleva una [`PublishedSession`](../../crates/events/src/event.rs#L146-L160 "pub struct PublishedSession") por sesión, y [`inventory::stock`](../../services/booking/src/inventory.rs#L15-L60 "pub async fn stock") las guarda en su tabla `inventory`.
 
 ```mermaid
 sequenceDiagram

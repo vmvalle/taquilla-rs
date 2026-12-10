@@ -123,7 +123,7 @@ async fn searches_by_city_ignoring_case(pool: PgPool) {
     let found = repo.search(&filter, 0, 100).await.unwrap();
     assert_eq!(found.total, 5);
     assert!(found.shows.iter().all(|show| show.city == "Madrid"));
-    assert!(found.shows.iter().all(|show| !show.sessions.is_empty()));
+    assert!(found.shows.iter().all(|show| show.session_count > 0));
 }
 
 /// Both repositories must find exactly the same shows, in the same order,

@@ -10,6 +10,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use bytes::Bytes;
+use sqlx::types::Json;
 use sqlx::{PgConnection, PgPool};
 use thiserror::Error;
 use tokio::time::MissedTickBehavior;
@@ -31,21 +32,22 @@ pub async fn enqueue(
     if events.is_empty() {
         return Ok(());
     }
-    let mut ids = Vec::with_capacity(events.len());
-    let mut subjects = Vec::with_capacity(events.len());
-    let mut payloads = Vec::with_capacity(events.len());
-    for event in events {
-        ids.push(event.id);
-        subjects.push(event.data.subject().to_owned());
-        payloads
-            .push(serde_json::to_value(event).map_err(|error| sqlx::Error::Encode(error.into()))?);
-    }
+    let ids: Vec<Uuid> = events.iter().map(|event| event.id).collect();
+    // `subject()` returns a `&'static str`: an array of borrowed names.
+    let subjects: Vec<&str> = events.iter().map(|event| event.data.subject()).collect();
+    // `Json(&event)` serializes the envelope straight into the bytes sent
+    // to PostgreSQL. `serde_json::to_value` would first build a tree of
+    // `Value`s (one allocation per object, array and string) only to
+    // serialize that tree again.
+    let payloads: Vec<Json<&Envelope<DomainEvent>>> = events.iter().map(Json).collect();
     sqlx::query!(
         "insert into outbox (id, subject, payload)
          select * from unnest($1::uuid[], $2::text[], $3::jsonb[])",
         &ids,
-        &subjects,
-        &payloads,
+        &subjects as &[&str],
+        // `as _`: the macro expects `serde_json::Value` for `jsonb`; this
+        // tells it to accept any type that encodes as that column type.
+        &payloads as _,
     )
     .execute(&mut *tx)
     .await?;
@@ -86,9 +88,6 @@ pub enum RelayError {
     /// The bus refused a message; it stays pending.
     #[error(transparent)]
     Publish(#[from] PublishError),
-    /// A stored payload is not valid JSON.
-    #[error("invalid outbox payload")]
-    Payload(#[from] serde_json::Error),
 }
 
 /// Publishes up to `batch` pending events, oldest first, and marks them.
@@ -112,12 +111,15 @@ pub async fn publish_pending<P: Publisher + ?Sized>(
 ) -> Result<usize, RelayError> {
     let mut tx = pool.begin().await?;
     let rows = sqlx::query!(
-        "select id, subject, payload
+        // `payload::text`: the JSON is published exactly as stored. Reading
+        // it as `jsonb` would parse it into a `serde_json::Value` only to
+        // serialize it again.
+        r#"select id, subject, payload::text as "payload!"
            from outbox
           where published_at is null
           order by seq
           limit $1
-            for update skip locked",
+            for update skip locked"#,
         batch
     )
     .fetch_all(&mut *tx)
@@ -129,7 +131,8 @@ pub async fn publish_pending<P: Publisher + ?Sized>(
         let message = Outgoing {
             id: row.id,
             subject: row.subject,
-            payload: Bytes::from(serde_json::to_vec(&row.payload)?),
+            // `Bytes::from(String)` takes over the buffer: no copy.
+            payload: Bytes::from(row.payload),
         };
         if let Err(error) = publisher.publish(message).await {
             failure = Some(error);

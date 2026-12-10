@@ -45,12 +45,14 @@ pub struct PaymentsHandler<G> {
     gateway: G,
     timeout: Duration,
     clock: Arc<dyn Clock>,
+    concurrency: usize,
 }
 
 impl<G> std::fmt::Debug for PaymentsHandler<G> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PaymentsHandler")
             .field("timeout", &self.timeout)
+            .field("concurrency", &self.concurrency)
             .finish_non_exhaustive()
     }
 }
@@ -62,7 +64,20 @@ impl<G: PaymentGateway> PaymentsHandler<G> {
             gateway,
             timeout,
             clock,
+            concurrency: 1,
         }
+    }
+
+    /// Lets the consumer handle up to `concurrency` events at once. A
+    /// charge spends its time waiting for the gateway, so one at a time
+    /// caps the service at a handful of payments per second. Safe here
+    /// because each booking has its own `charges` row, and a refund that
+    /// overtakes its charge is asked for again by booking when the late
+    /// `PaymentConfirmed` reaches a cancelled booking.
+    #[must_use]
+    pub fn with_concurrency(mut self, concurrency: usize) -> Self {
+        self.concurrency = concurrency;
+        self
     }
 
     /// Charges a booking **once**, even if `SeatsReserved` arrives twice
@@ -174,6 +189,10 @@ impl<G: PaymentGateway> Handler for PaymentsHandler<G> {
             _ => {}
         }
         Ok(())
+    }
+
+    fn concurrency(&self) -> usize {
+        self.concurrency
     }
 }
 

@@ -7,7 +7,7 @@ use taquilla_domain::catalog::{Catalog, Filter, SharedCatalog, page};
 use taquilla_domain::show::Show;
 use taquilla_domain::{ShowId, ShowRepository, publish};
 
-use super::{CatalogRepository, Found, RepoError};
+use super::{CatalogRepository, Found, RepoError, ShowSummary};
 
 /// The catalog of chapters 06 and 08 in an `Arc<RwLock<_>>`. Cloning it
 /// clones the `Arc`, not the shows.
@@ -44,11 +44,11 @@ impl CatalogRepository for MemoryRepository {
     ) -> impl Future<Output = Result<Found, RepoError>> + Send {
         ready(self.read().map(|catalog| {
             let found: Vec<&Show> = catalog.search(filter).collect();
-            // The trait returns owned shows, so the page is cloned; the
-            // other matches are only counted.
+            // Only the page is copied into summaries; the other matches
+            // are only counted.
             let shows = page(&found, number, size)
                 .iter()
-                .map(|&show| show.clone())
+                .map(|&show| ShowSummary::from(show))
                 .collect();
             Found {
                 shows,

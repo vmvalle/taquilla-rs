@@ -17,7 +17,7 @@ use taquilla_domain::{Money, PublishError, SessionId, ShowId, validate};
 use taquilla_events::{DomainEvent, Envelope, outbox};
 use uuid::Uuid;
 
-use super::{CatalogRepository, Found, RepoError};
+use super::{CatalogRepository, Found, RepoError, ShowSummary};
 
 /// The SQL migrations of `migrations/`, embedded in the binary at compile
 /// time. `MIGRATOR.run(&pool)` applies the pending ones at startup, like
@@ -108,15 +108,25 @@ impl CatalogRepository for PgRepository {
             text,
         )
         .fetch_one(&self.pool);
+        // The page of shows with a summary of their sessions. The inner
+        // `select` picks the page; `lateral` then runs the aggregate once
+        // per show of the page, on the `sessions (show_id)` index. The
+        // listing never reads the `layout` column of a session.
         let rows = sqlx::query_as!(
-            ShowRow,
-            r#"select id, title, kind, city, venue, description
-               from shows
-               where ($1::text is null or kind = $1)
-                 and ($2::text is null or city_key = $2)
-                 and ($3::text is null or strpos(title_key, $3) > 0)
-               order by seq
-               limit $4 offset $5"#,
+            SummaryRow,
+            r#"select p.id, p.title, p.kind, p.city, p.venue, p.description,
+                      s.session_count as "session_count!", s.first_session
+               from (select id, title, kind, city, venue, description, seq
+                       from shows
+                      where ($1::text is null or kind = $1)
+                        and ($2::text is null or city_key = $2)
+                        and ($3::text is null or strpos(title_key, $3) > 0)
+                      order by seq
+                      limit $4 offset $5) p
+               cross join lateral (select count(*) as session_count, min(starts_at) as first_session
+                                     from sessions
+                                    where show_id = p.id) s
+               order by p.seq"#,
             kind,
             city,
             text,
@@ -128,7 +138,10 @@ impl CatalogRepository for PgRepository {
         // Both queries at once, on two connections of the pool.
         let (total, rows) = tokio::try_join!(count, rows)?;
         Ok(Found {
-            shows: self.with_sessions(rows).await?,
+            shows: rows
+                .into_iter()
+                .map(ShowSummary::try_from)
+                .collect::<Result<_, _>>()?,
             total: usize::try_from(total).unwrap_or(usize::MAX),
         })
     }
@@ -190,7 +203,7 @@ impl CatalogRepository for PgRepository {
             &sessions.ids,
             &sessions.starts_at,
             &sessions.prices,
-            &sessions.layouts,
+            &sessions.layouts as _,
             &sessions.capacities,
         )
         .execute(&mut *tx)
@@ -240,6 +253,40 @@ impl TryFrom<ShowRow> for Show {
     }
 }
 
+/// A row of the listing query: a show and the summary of its sessions.
+#[derive(Debug)]
+struct SummaryRow {
+    id: Uuid,
+    title: String,
+    kind: String,
+    city: String,
+    venue: String,
+    description: Option<String>,
+    session_count: i64,
+    first_session: Option<DateTime<Utc>>,
+}
+
+impl TryFrom<SummaryRow> for ShowSummary {
+    type Error = RepoError;
+
+    fn try_from(row: SummaryRow) -> Result<Self, Self::Error> {
+        let kind = row
+            .kind
+            .parse()
+            .map_err(|error| RepoError::CorruptRow(format!("show {}: {error}", row.id)))?;
+        Ok(Self {
+            id: ShowId::from_uuid(row.id),
+            title: row.title,
+            kind,
+            city: row.city,
+            venue: row.venue,
+            description: row.description,
+            session_count: usize::try_from(row.session_count).unwrap_or(0),
+            first_session: row.first_session,
+        })
+    }
+}
+
 /// A row of `sessions`. `layout` arrives as JSON and serde turns it into a
 /// [`Capacity`]; `capacity` is the stored total, checked against it.
 #[derive(Debug)]
@@ -275,16 +322,18 @@ impl TryFrom<SessionRow> for Session {
 }
 
 /// The sessions of a show as column arrays, for the `unnest` insert.
-struct SessionColumns {
+struct SessionColumns<'a> {
     ids: Vec<Uuid>,
     starts_at: Vec<DateTime<Utc>>,
     prices: Vec<i64>,
-    layouts: Vec<serde_json::Value>,
+    /// Borrowed: `Json(&capacity)` is serialized when the query is sent,
+    /// with no intermediate `serde_json::Value`.
+    layouts: Vec<Json<&'a Capacity>>,
     capacities: Vec<i32>,
 }
 
-impl SessionColumns {
-    fn of(sessions: &[Session]) -> Result<Self, RepoError> {
+impl<'a> SessionColumns<'a> {
+    fn of(sessions: &'a [Session]) -> Result<Self, RepoError> {
         let mut columns = Self {
             ids: Vec::with_capacity(sessions.len()),
             starts_at: Vec::with_capacity(sessions.len()),
@@ -293,15 +342,13 @@ impl SessionColumns {
             capacities: Vec::with_capacity(sessions.len()),
         };
         for session in sessions {
-            let layout = serde_json::to_value(&session.capacity)
-                .map_err(|error| RepoError::Unsupported(error.to_string()))?;
             let capacity = i32::try_from(session.capacity.total()).map_err(|_| {
                 RepoError::Unsupported(format!("session {} has too many places", session.id))
             })?;
             columns.ids.push(*session.id.as_uuid());
             columns.starts_at.push(session.starts_at);
             columns.prices.push(session.price.cents());
-            columns.layouts.push(layout);
+            columns.layouts.push(Json(&session.capacity));
             columns.capacities.push(capacity);
         }
         Ok(columns)

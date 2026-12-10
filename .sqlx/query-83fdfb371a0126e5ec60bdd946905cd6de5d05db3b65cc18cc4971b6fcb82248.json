@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, subject, payload\n           from outbox\n          where published_at is null\n          order by seq\n          limit $1\n            for update skip locked",
+  "query": "select id, subject, payload::text as \"payload!\"\n           from outbox\n          where published_at is null\n          order by seq\n          limit $1\n            for update skip locked",
   "describe": {
     "columns": [
       {
@@ -27,14 +27,9 @@
       },
       {
         "ordinal": 2,
-        "name": "payload",
-        "type_info": "Jsonb",
-        "origin": {
-          "Table": {
-            "table": "outbox",
-            "name": "payload"
-          }
-        }
+        "name": "payload!",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -45,8 +40,8 @@
     "nullable": [
       false,
       false,
-      false
+      null
     ]
   },
-  "hash": "05203b3905b032b781f38e818f372e84aa9d0d78cda0c7c8d992bc7eba142d15"
+  "hash": "83fdfb371a0126e5ec60bdd946905cd6de5d05db3b65cc18cc4971b6fcb82248"
 }
