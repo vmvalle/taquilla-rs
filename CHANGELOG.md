@@ -2,6 +2,12 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
+## 1.2.0 · 10 de diciembre de 2026
+
+| Cambio | PR | Qué cambia |
+|--------|----|-----------|
+| Inventario propio de booking | #24 | `booking` deja de escribir en `sessions.sold` del catálogo: guarda el aforo vendido en su tabla `inventory`, alimentada por `ShowPublished`, que ahora lleva las sesiones (transferencia de estado en el evento). Migración `0006` con copia de las ventas; `durable_consumer` crea o actualiza el consumidor para adoptar temas nuevos. Capítulos 11 a 15, glosario y página de arquitectura actualizados |
+
 ## 1.1.0 · 10 de diciembre de 2026
 
 | Cambio | PR | Qué añade |
