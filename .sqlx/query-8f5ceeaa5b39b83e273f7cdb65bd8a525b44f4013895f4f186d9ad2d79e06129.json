@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update sessions s\n              set sold = s.sold + $2\n             from shows sh\n            where s.id = $1 and sh.id = s.show_id and s.sold + $2 <= s.capacity\n        returning s.capacity, s.sold - $2 as \"sold_before!\", s.price_cents, sh.kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "capacity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "capacity"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold_before!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "price_cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "price_cents"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shows",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "8f5ceeaa5b39b83e273f7cdb65bd8a525b44f4013895f4f186d9ad2d79e06129"
+}

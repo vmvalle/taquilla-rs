@@ -23,6 +23,13 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Catálogo | `Catalog` | Búsqueda, filtros y paginación. |
 | Filtro | `Filter` | Criterios de búsqueda. |
 | Error de reserva | `BookingError` | El `ReservaError` del plan original. |
+| Precio base | `price` | Campo de `Session`, en `Money`. |
+| Repositorio del catálogo | `CatalogRepository` | En memoria (`MemoryRepository`) o en PostgreSQL (`PgRepository`). |
+| Almacén de reservas | `BookingStore` | Reserva plazas en PostgreSQL. |
+| Estrategia de reserva | `Strategy` | `Atomic`, `Pessimistic`, `Optimistic`. |
+| Clave de idempotencia | `idempotency_key` | La misma compra repetida reserva una sola vez. |
+| Cupo | `Quota` | Contador atómico de plazas en memoria (capítulo 12). |
+| Vendidas | `sold` | Columna de `sessions`. |
 | Evento de dominio | `DomainEvent` | Mensaje del bus. |
 | Sobre (del evento) | `Envelope` | Identificador, versión, correlación y datos. |
 
@@ -50,4 +57,6 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | `Result<T, E>` | excepción comprobada, pero como valor de retorno |
 | `Option<T>` | `Optional<T>` (sin `null` posible) |
 | `impl` | cuerpo de la clase (métodos) |
+| `Send` / `Sync` | no hay equivalente: «se puede mover / compartir entre hilos», comprobado al compilar |
+| `AtomicU32` | `AtomicInteger` |
 | macro (`println!`) | no hay equivalente: genera código en compilación |

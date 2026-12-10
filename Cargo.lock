@@ -1664,6 +1664,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "taquilla-booking"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "sqlx",
+ "taquilla-catalog",
+ "taquilla-domain",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "taquilla-catalog"
 version = "0.1.0"
 dependencies = [

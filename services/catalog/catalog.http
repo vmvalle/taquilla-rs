@@ -37,7 +37,7 @@ x-correlation-id: demo-1
   "city": "Madrid",
   "venue": "Parque del Retiro",
   "sessions": [
-    { "starts_at": "2030-07-01T20:00:00Z", "capacity": { "type": "general", "layout": { "capacity": 800 } } }
+    { "starts_at": "2030-07-01T20:00:00Z", "price": 2500, "capacity": { "type": "general", "layout": { "capacity": 800 } } }
   ]
 }
 
@@ -51,7 +51,7 @@ Content-Type: application/json
   "city": "Sevilla",
   "venue": "Cines Avenida",
   "sessions": [
-    { "starts_at": "2020-01-01T20:00:00Z", "capacity": { "type": "seats", "layout": [[1, 1], [1, 2]] } }
+    { "starts_at": "2020-01-01T20:00:00Z", "price": 2500, "capacity": { "type": "seats", "layout": [[1, 1], [1, 2]] } }
   ]
 }
 

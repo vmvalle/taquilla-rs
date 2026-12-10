@@ -1,0 +1,26 @@
+[package]
+name = "taquilla-booking"
+description = "Booking service: reserve places without overselling, idempotently, and release expired bookings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+taquilla-domain = { workspace = true, features = ["system-clock"] }
+anyhow.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "signal"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+# The tests publish shows through the catalog's own repository.
+taquilla-catalog.workspace = true
+
+[lints]
+workspace = true

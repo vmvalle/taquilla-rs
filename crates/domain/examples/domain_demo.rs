@@ -72,6 +72,7 @@ fn main() {
         let session = Session {
             id: SessionId::from(Uuid::from_u128(number)),
             starts_at,
+            price: Money::from_cents(3_000),
             capacity,
         };
         let layout = match &session.capacity {

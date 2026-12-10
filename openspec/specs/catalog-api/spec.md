@@ -26,7 +26,7 @@ Publicar y consultar el catálogo de espectáculos por HTTP con respuestas JSON 
 - **THEN** la respuesta es 400 con un error que menciona `opera`
 
 ### Requirement: Detalle y sesiones
-`GET /shows/{id}` SHALL devolver el espectáculo y `GET /shows/{id}/sessions` sus sesiones con las plazas disponibles; un id inexistente MUST dar 404 y un id mal formado 400.
+`GET /shows/{id}` SHALL devolver el espectáculo y `GET /shows/{id}/sessions` sus sesiones con las plazas disponibles y el precio base; un id inexistente MUST dar 404 y un id mal formado 400.
 
 #### Scenario: Espectáculo inexistente
 - **WHEN** se pide un id válido que no existe
@@ -37,7 +37,7 @@ Publicar y consultar el catálogo de espectáculos por HTTP con respuestas JSON 
 - **THEN** hay 2 sesiones con 60 butacas disponibles cada una
 
 ### Requirement: Publicación
-`POST /shows` SHALL publicar un espectáculo con identificadores nuevos y responder 201 con el espectáculo y su URL en `Location`; MUST responder 422 si no hay sesiones, alguna sesión no es futura, algún aforo está vacío o el título o la ciudad están en blanco, y 400 si el JSON no se puede leer.
+`POST /shows` SHALL publicar un espectáculo con identificadores nuevos y el precio base (`price`, en céntimos) de cada sesión y responder 201 con el espectáculo y su URL en `Location`; MUST responder 422 si no hay sesiones, alguna sesión no es futura, algún aforo está vacío, algún precio es negativo o el título o la ciudad están en blanco, y 400 si el JSON no se puede leer.
 
 #### Scenario: Publicar y consultar
 - **WHEN** se publica un concierto con una sesión futura

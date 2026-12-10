@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "with expired as (\n               update bookings b\n                  set status = 'expired'\n                where b.id in (select id\n                                 from bookings\n                                where status = 'pending' and expires_at <= $1\n                                order by expires_at\n                                limit $2\n                                  for update skip locked)\n            returning b.session_id, b.quantity\n           ), released as (\n               select session_id, sum(quantity)::int4 as places\n                 from expired\n                group by session_id\n           ), restored as (\n               update sessions s\n                  set sold = s.sold - r.places\n                 from released r\n                where s.id = r.session_id\n            returning r.places\n           )\n           select (select count(*) from expired) as \"bookings!\",\n                  (select coalesce(sum(places), 0) from restored) as \"places!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bookings!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "places!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "3f9a59e76f1ab9b55ce75030493b38dc9c07764ac4c4b5de04269eb0b13e50ec"
+}

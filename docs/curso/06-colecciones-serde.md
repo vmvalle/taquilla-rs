@@ -196,13 +196,13 @@ serde admite cuatro representaciones para un enum con datos. Así quedaría `Cap
 | Adyacente | `tag = "type", content = "layout"` | `{"type": "general", "layout": {"capacity": 500}}` |
 | Sin etiqueta | `untagged` | `{"capacity": 500}` |
 
-El plan proponía la interna. No sirve aquí: `Zones(Vec<Zone>)` contiene una **lista**, y una lista no tiene campos junto a los que poner `"type"`. La adyacente funciona con cualquier variante y sigue siendo legible. El test [`json_shapes`](../../crates/domain/src/show.rs#L234-L250 "fn json_shapes") fija la forma exacta de cada una.
+El plan proponía la interna. No sirve aquí: `Zones(Vec<Zone>)` contiene una **lista**, y una lista no tiene campos junto a los que poner `"type"`. La adyacente funciona con cualquier variante y sigue siendo legible. El test [`json_shapes`](../../crates/domain/src/show.rs#L238-L254 "fn json_shapes") fija la forma exacta de cada una.
 
 ### Evolucionar el formato sin romper datos
 
-`description` y `sessions` llevan `#[serde(default)]`: un JSON antiguo sin esos campos se sigue leyendo. El test [`show_round_trip_and_optional_fields`](../../crates/domain/src/show.rs#L252-L270 "fn show_round_trip_and_optional_fields") lo comprueba con un documento «viejo». Al revés, un campo desconocido se ignora por defecto; `#[serde(deny_unknown_fields)]` lo convertiría en error, útil para configuraciones pero peligroso entre servicios que se despliegan por separado.
+`description` y `sessions` llevan `#[serde(default)]`: un JSON antiguo sin esos campos se sigue leyendo. El test [`show_round_trip_and_optional_fields`](../../crates/domain/src/show.rs#L256-L274 "fn show_round_trip_and_optional_fields") lo comprueba con un documento «viejo». Al revés, un campo desconocido se ignora por defecto; `#[serde(deny_unknown_fields)]` lo convertiría en error, útil para configuraciones pero peligroso entre servicios que se despliegan por separado.
 
-Un valor inválido, en cambio, es siempre un error con mensaje útil ([`unknown_kind_is_rejected`](../../crates/domain/src/show.rs#L288-L292 "fn unknown_kind_is_rejected")):
+Un valor inválido, en cambio, es siempre un error con mensaje útil ([`unknown_kind_is_rejected`](../../crates/domain/src/show.rs#L292-L296 "fn unknown_kind_is_rejected")):
 
 ```text
 unknown variant `opera`, expected one of `concert`, `sports`, `cinema`

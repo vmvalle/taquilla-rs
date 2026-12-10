@@ -183,6 +183,10 @@ pub struct Session {
     pub id: SessionId,
     /// Start time, in UTC.
     pub starts_at: DateTime<Utc>,
+    /// Base price of one ticket, before the pricing policy of chapter 05.
+    /// Zones also carry their own prices; for a zoned session this is the
+    /// cheapest one (the "from" price on the poster).
+    pub price: Money,
     /// How many places there are and how they are organized.
     pub capacity: Capacity,
 }

@@ -1,54 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, show_id, starts_at, layout as \"layout: Json<Capacity>\", capacity\n               from sessions\n               where show_id = any($1)\n               order by starts_at, id",
+  "query": "select s.capacity, s.sold, s.version, s.price_cents, sh.kind\n               from sessions s join shows sh on sh.id = s.show_id\n              where s.id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
-        "name": "show_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "show_id"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "starts_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "starts_at"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
-        "name": "layout: Json<Capacity>",
-        "type_info": "Jsonb",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "layout"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "capacity",
         "type_info": "Int4",
         "origin": {
@@ -57,11 +13,55 @@
             "name": "capacity"
           }
         }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "sold"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "price_cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "price_cents"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "shows",
+            "name": "kind"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -72,5 +72,5 @@
       false
     ]
   },
-  "hash": "d48373491997e5ec10afe3d0dedd2f117e482ea6d576470b3f76ef60aaa30404"
+  "hash": "5007a6fa997013b7305a00b80988ac913a403ae9e35ea05759999811e0c97716"
 }
