@@ -1,0 +1,12 @@
+[package]
+name = "taquilla-domain"
+description = "Pure domain types and rules for Taquilla (no I/O)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

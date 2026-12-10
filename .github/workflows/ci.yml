@@ -1,0 +1,34 @@
+name: ci
+
+on:
+  push:
+    branches: [master, develop, "feature/**", "release/**", "hotfix/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (unit, integration and doctests)
+        run: cargo test --workspace
+      - name: Course links point at the current code
+        run: cargo run -q -p course-site -- sync --check
+      - name: Course website builds
+        run: cargo run -q -p course-site -- build --rev ${{ github.sha }}

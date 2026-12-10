@@ -1,0 +1,53 @@
+# Glosario español ↔ código
+
+El curso se explica en español y el código está en inglés. Esta tabla relaciona los términos del negocio (los del [caso práctico](../plan/00-caso-practico.md)) con los nombres que verás en el código. Se amplía en cada módulo.
+
+## Negocio
+
+| Español (curso) | Código | Nota |
+|-----------------|--------|------|
+| Taquilla | `taquilla` | Nombre del producto; se mantiene en los nombres de crate (`taquilla-domain`). |
+| Espectáculo | `Show` | Un concierto, un partido o una película. |
+| Tipo de espectáculo | `ShowKind` | `Concert`, `Sports`, `Cinema`. |
+| Sesión | `Session` | Una función concreta: fecha, recinto y aforo. |
+| Recinto | `venue` | Campo de `Show`. |
+| Aforo | `Capacity` | General, por zonas o por butacas. |
+| Zona | `Zone` | Pista, grada... |
+| Butaca | `Seat` | Fila y número. |
+| Reserva | `Booking` | Retención temporal de plazas hasta el pago. |
+| Estado de la reserva | `BookingStatus` | `Pending`, `Paid`, `Issued`, `Expired`, `Cancelled`. |
+| Línea de reserva | `BookingLine` | Zona, cantidad y precio. |
+| Entrada | `Ticket` | Se emite tras el pago, con código QR firmado. |
+| Dinero, importe | `Money` | Céntimos en un entero, nunca coma flotante. |
+| Política de precio | `PricingPolicy` | Fijo, dinámico, abono. |
+| Catálogo | `Catalog` | Búsqueda, filtros y paginación. |
+| Filtro | `Filter` | Criterios de búsqueda. |
+| Error de reserva | `BookingError` | El `ReservaError` del plan original. |
+| Evento de dominio | `DomainEvent` | Mensaje del bus. |
+| Sobre (del evento) | `Envelope` | Identificador, versión, correlación y datos. |
+
+## Eventos de dominio
+
+| Plan original | Código |
+|---------------|--------|
+| `EspectaculoPublicado` | `ShowPublished` |
+| `AsientosReservados` | `SeatsReserved` |
+| `PagoConfirmado` | `PaymentConfirmed` |
+| `PagoRechazado` | `PaymentRejected` |
+| `EntradaEmitida` | `TicketIssued` |
+| `ReservaExpirada` | `BookingExpired` |
+| `ReservaCancelada` | `BookingCancelled` |
+
+## Rust ↔ Java (vocabulario básico)
+
+| Rust | Más parecido en Java |
+|------|----------------------|
+| crate | artefacto (jar) |
+| workspace | proyecto Maven multimódulo |
+| `Cargo.toml` | `pom.xml` |
+| trait | interface |
+| `enum` con datos | `sealed interface` + `record` |
+| `Result<T, E>` | excepción comprobada, pero como valor de retorno |
+| `Option<T>` | `Optional<T>` (sin `null` posible) |
+| `impl` | cuerpo de la clase (métodos) |
+| macro (`println!`) | no hay equivalente: genera código en compilación |

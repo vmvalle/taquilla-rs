@@ -1,0 +1,47 @@
+# Aprende Rust construyendo Taquilla
+
+Curso práctico de Rust para desarrolladores Java backend. Cada capítulo enseña un bloque del lenguaje o del ecosistema y lo aplica de inmediato a **Taquilla**, una plataforma de venta de entradas para conciertos, partidos y cine con API REST, servicios gRPC y arquitectura dirigida por eventos.
+
+La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taquilla lo necesita.** Todo lo que se explica aquí existe en el repositorio, y cada explicación enlaza a la línea exacta de código que la aplica.
+
+> [!TIP]
+> En la web del curso, el botón ⌄ junto a un enlace de código despliega el fragmento sin salir de la página. Los cuestionarios y la autoevaluación guardan tu progreso en el navegador.
+
+## Cómo está organizado
+
+| Pieza | Dónde |
+|-------|-------|
+| Capítulos del curso (este texto) | [`docs/curso/`](.) |
+| Plan de estudio original, por módulos | [`docs/plan/`](../plan/README.md) |
+| Caso práctico: arquitectura, glosario y requisitos | [`docs/plan/00-caso-practico.md`](../plan/00-caso-practico.md) |
+| Especificaciones vivas (OpenSpec) | [`openspec/specs/`](../../openspec/specs) |
+| Historial de cambios por módulo (OpenSpec) | [`openspec/changes/`](../../openspec/changes) |
+| Código | [`crates/`](../../crates), [`services/`](../../services) |
+| Herramienta que genera esta web | [`tools/course-site/`](../../tools/course-site) |
+
+Cada módulo es una rama de Git Flow (`feature/mNN-tema`) con su propio cambio de OpenSpec: `proposal.md` (por qué), `design.md` (cómo y qué alternativas se descartaron), `specs/` (qué comportamiento queda garantizado) y `tasks.md` (pasos verificables). Leer el cambio antes del capítulo es una buena forma de ver el «porqué» de cada decisión.
+
+## Cómo estudiar cada capítulo
+
+1. Lee **Qué vas a aprender** y el **Puente desde Java**: anclan el tema a lo que ya sabes.
+2. Recorre los conceptos siguiendo los enlaces al código. Despliégalos y léelos con calma.
+3. Presta atención a los recuadros **🦀 Sin equivalente en Java**: son las ideas que no puedes traducir de tu experiencia previa.
+4. Ejecuta los ejemplos marcados con ▶ y, sobre todo, los que **no compilan a propósito**: los mensajes del compilador son parte del temario.
+5. Haz el cuestionario y marca la autoevaluación. Si fallas más de dos puntos, repasa antes de avanzar.
+6. Lanza los comandos de la sección **Pruébalo tú** en tu clon del repositorio.
+
+Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust es el mejor profesor.
+
+## Capítulos
+
+| # | Capítulo | Concepto de Rust | Pieza de Taquilla |
+|---|----------|------------------|-------------------|
+| 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, Cargo, workspaces, ediciones | esqueleto del repositorio |
+
+Anexos: [Glosario español ↔ código](glosario.md).
+
+## Convenciones
+
+- **El código está en inglés** (identificadores, comentarios y mensajes técnicos) y **las explicaciones en español**. El [glosario](glosario.md) relaciona cada término del negocio con su nombre en el código: espectáculo es `Show`, reserva es `Booking`, aforo es `Capacity`...
+- El plan original proponía identificadores en español; se cambió para que el código siga las convenciones de la comunidad de Rust y se pueda leer junto a la documentación de los crates.
+- Los ejemplos se verifican con el toolchain estable indicado en [`rust-toolchain.toml`](../../rust-toolchain.toml) y la **edición 2024**.
