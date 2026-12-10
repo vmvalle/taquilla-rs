@@ -142,9 +142,9 @@ El tipo del *stream* es [`Pin<Box<dyn Stream<...> + Send>>`](../../services/book
 
 ## Arranque: salud, reflexión y correlación
 
-El [`main`](../../services/booking/src/main.rs#L60-L172 "async fn main()") del servicio registra tres servicios en el mismo puerto:
+El [`main`](../../services/booking/src/main.rs#L60-L174 "async fn main()") del servicio registra tres servicios en el mismo puerto:
 
-- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L174-L196 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
+- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L176-L198 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
 - **`tonic-reflection`**: publica el esquema, así que `grpcurl -plaintext localhost:50051 list` funciona sin tener el `.proto`.
 - **`BookingServer`**: el servicio de reservas.
 

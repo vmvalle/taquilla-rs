@@ -8,6 +8,7 @@ Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada m�
 - 🌐 Web interactiva: <https://vmvalle.github.io/taquilla-rs/> (GitHub Pages)
 - 🗺️ Plan de estudio original: [`docs/plan/`](docs/plan/README.md)
 - 📐 Especificaciones (OpenSpec): [`openspec/`](openspec)
+- 📊 [Informe de rendimiento](docs/informe-rendimiento.md) y [retrospectiva](docs/retrospectiva.md)
 
 ## Arranque rápido
 
@@ -26,6 +27,7 @@ docker compose up -d postgres nats       # PostgreSQL y el bus de eventos (NATS 
 cargo test -p taquilla-saga-tests -- --ignored   # la saga de venta completa (con DATABASE_URL y NATS_URL)
 docker compose up -d --build            # todo: los 6 servicios, Prometheus (:9090) y Jaeger (:16686)
 cargo test --workspace                   # tests unitarios, de integración y doctests
+cargo bench -p taquilla-domain --bench domain   # micro-benchmarks (criterion)
 cargo fmt --all --check                  # formato
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p course-site -- sync         # actualiza los enlaces del curso al código
@@ -56,6 +58,7 @@ openspec/             especificaciones y un cambio por módulo
 Dockerfile            imagen de cualquier servicio (cargo-chef + distroless)
 deploy/               configuración de Prometheus
 deny.toml             política de dependencias (cargo deny)
+bench/                carga (oha, opening.py) y la versión Spring Boot del catálogo para comparar
 ```
 
 ## Flujo de trabajo

@@ -171,7 +171,7 @@ axum::serve(listener, app(state))
     .await?;
 ```
 
-[`shutdown_signal`](../../crates/service/src/lib.rs#L58-L81 "pub async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`).
+[`shutdown_signal`](../../crates/service/src/lib.rs#L60-L83 "pub async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`).
 
 > **Así evolucionó.** En el [capítulo 16](16-observabilidad-produccion.md), `shutdown_signal` pasó al crate común `taquilla-service` (la usan los seis servicios) y las variables de entorno se leen a un `struct Config` validado al arrancar.
 

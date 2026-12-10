@@ -118,6 +118,10 @@ async fn connect(url: &str) -> anyhow::Result<sqlx::PgPool> {
     let pool = PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(3))
+        // SQLx already pings every connection when it goes back to the pool;
+        // a second ping on the way out costs one more round trip per query.
+        // Chapter 17 measures it.
+        .test_before_acquire(false)
         .connect(url)
         .await
         .context("cannot connect to PostgreSQL")?;

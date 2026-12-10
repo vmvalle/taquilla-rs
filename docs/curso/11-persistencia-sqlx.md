@@ -187,7 +187,7 @@ impl TryFrom<SessionRow> for Session {
 
 ### Búsqueda sin N+1
 
-[`search`](../../services/catalog/src/repository/postgres.rs#L85-L134 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L34-L54 "pub fn normalized"), y compara con las columnas `*_key`.
+[`search`](../../services/catalog/src/repository/postgres.rs#L85-L134 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L35-L55 "pub fn normalized"), y compara con las columnas `*_key`.
 
 Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos conexiones del *pool*:
 
@@ -240,9 +240,9 @@ Antes de abrir la transacción, el repositorio llama a [`validate`](../../crates
 
 ## Arranque
 
-[`main`](../../services/catalog/src/main.rs#L54-L111 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L145-L167 "async fn serve<R"), una por rama.
+[`main`](../../services/catalog/src/main.rs#L54-L111 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L149-L171 "async fn serve<R"), una por rama.
 
-[`connect`](../../services/catalog/src/main.rs#L113-L129 "async fn connect") dimensiona el *pool*:
+[`connect`](../../services/catalog/src/main.rs#L113-L133 "async fn connect") dimensiona el *pool*:
 
 ```rust
 PgPoolOptions::new()

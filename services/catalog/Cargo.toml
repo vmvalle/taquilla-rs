@@ -29,6 +29,7 @@ uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 tower = { workspace = true, features = ["util"] }
+pprof.workspace = true
 
 [lints]
 workspace = true

@@ -26,8 +26,16 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 # Dates without the system clock: the domain receives "now" as a parameter.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
 thiserror = "2.0.21"
+# SIMD substring search, built once per search (chapter 17).
+memchr = "2.8"
 uuid = { version = "1.29", default-features = false, features = ["std", "serde"] }
 proptest = "1.12"
+# CPU sampling for the profiling example (chapter 17). Without its
+# `flamegraph` feature: that one pulls an old, vulnerable quick-xml
+# (`cargo deny` caught it); the SVG is drawn by the `inferno` CLI instead.
+pprof = "0.15"
+# Statistics-driven benchmarks (chapter 17).
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "plotters"] }
 anyhow = "1.0.105"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -91,6 +99,13 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# `release` with symbols and line tables, so a profiler can name the
+# functions: `cargo run --profile profiling ...` (chapter 17).
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+strip = false
 
 # Fast, debuggable builds for day-to-day work, with optimized dependencies.
 [profile.dev.package."*"]

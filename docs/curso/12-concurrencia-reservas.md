@@ -181,7 +181,7 @@ select (select count(*) from expired) as "bookings!",
 - **`limit $2`** procesa por lotes: una pasada nunca bloquea millones de filas.
 - Las CTE con `update` se ejecutan siempre, aunque nadie las lea, y todo ocurre en una transacción.
 
-[`expiration_loop`](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L60-L172 "async fn main()") del servicio, de momento, solo arranca ese bucle.
+[`expiration_loop`](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L60-L174 "async fn main()") del servicio, de momento, solo arranca ese bucle.
 
 > [!NOTE]
 > **Así evolucionó.** En el [capítulo 13](13-grpc-tonic.md) el servicio sirve gRPC, `main` arranca también el servidor, y `expiration_loop` recibe un `AvailabilityFeed` donde anuncia las plazas devueltas. `release_expired` devuelve además la disponibilidad de cada sesión afectada. En el [capítulo 14](14-eventos-bus-outbox.md) abre una transacción explícita, la CTE devuelve los identificadores de las reservas caducadas en lugar de contarlas, y por cada una escribe un evento `BookingExpired` en el outbox.

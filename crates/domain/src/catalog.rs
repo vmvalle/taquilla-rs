@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock};
 
 use chrono::{DateTime, Utc};
+use memchr::memmem::Finder;
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -170,13 +171,21 @@ impl Catalog {
     /// lifetimes in detail.
     pub fn search(&self, filter: &Filter) -> impl Iterator<Item = &Show> + use<'_> {
         let Filter { kind, city, text } = filter.normalized();
+        // `str::contains` prepares a substring searcher on every call, that
+        // is, once per show. A `Finder` is prepared once per search and then
+        // scans with SIMD. Measured in chapter 17: almost twice as fast on
+        // 10,000 shows. `into_owned` frees it from the borrow of `text`.
+        let text = text.map(|t| Finder::new(t.as_bytes()).into_owned());
 
         self.shows
             .iter()
             .zip(&self.keys)
             .filter(move |(show, _)| kind.is_none_or(|k| show.kind == k))
             .filter(move |(_, key)| city.as_deref().is_none_or(|c| key.city == c))
-            .filter(move |(_, key)| text.as_deref().is_none_or(|t| key.title.contains(t)))
+            .filter(move |(_, key)| {
+                text.as_ref()
+                    .is_none_or(|finder| finder.find(key.title.as_bytes()).is_some())
+            })
             .map(|(show, _)| show)
     }
 
