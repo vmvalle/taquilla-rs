@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update bookings set status = 'issued' where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5ca8c96071ebe8cf87b64df9c89dedf14a1677cff228aa55c4d1064a44b3442"
+}

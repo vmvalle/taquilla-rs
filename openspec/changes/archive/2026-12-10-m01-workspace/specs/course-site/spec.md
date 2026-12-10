@@ -1,0 +1,39 @@
+# Spec Delta
+
+## Purpose
+Mantener el curso de Taquilla enlazado al código real y publicarlo como una web interactiva que explique cada concepto y su aplicación en el proyecto.
+
+## ADDED Requirements
+
+### Requirement: Enlaces al código siempre vigentes
+Cada enlace del curso a un fichero de código con título SHALL apuntar al rango de líneas del elemento que el título identifica.
+
+#### Scenario: El código se desplaza
+- **WHEN** se insertan líneas por encima de un elemento enlazado y se ejecuta `course-site sync`
+- **THEN** el ancla `#Lx-Ly` del enlace se actualiza al nuevo rango
+
+#### Scenario: Comprobación en CI
+- **WHEN** `course-site sync --check` encuentra un ancla desfasada, una aguja inexistente o un enlace local roto
+- **THEN** el comando termina con error y lista los problemas
+
+### Requirement: Web del curso
+`course-site build` SHALL generar una web estática con una página por capítulo, un índice con el mapa del curso y un índice de búsqueda.
+
+#### Scenario: Ver código sin salir de la página
+- **WHEN** el lector despliega un enlace al código
+- **THEN** ve el fragmento exacto con números de línea y un enlace a GitHub en la revisión publicada
+
+#### Scenario: Cuestionarios y progreso
+- **WHEN** el lector responde un cuestionario o marca un punto de autoevaluación
+- **THEN** recibe la corrección con su explicación y el progreso del capítulo se guarda en el navegador
+
+#### Scenario: Ejecutar ejemplos
+- **WHEN** un bloque está marcado como `rust,run` o `rust,compile_fail`
+- **THEN** la página ofrece ejecutarlo o compilarlo en el Rust Playground y muestra la salida o el error
+
+### Requirement: Publicación en GitHub Pages
+La web MUST publicarse automáticamente desde la rama de producción.
+
+#### Scenario: Merge en master
+- **WHEN** se hace push a `master`
+- **THEN** el workflow de Pages genera la web con los enlaces fijados a ese commit y la publica

@@ -1,0 +1,147 @@
+name: ci
+
+on:
+  push:
+    branches: [master, develop, "feature/**", "release/**", "hotfix/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # `query!` checks SQL at compile time. Without this, it would look for a
+  # database; with it, it reads the metadata committed in `.sqlx/`.
+  SQLX_OFFLINE: "true"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (unit, integration and doctests)
+        run: cargo test --workspace
+      - name: API docs build without warnings (broken intra-doc links, missing docs)
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Course links point at the current code
+        run: cargo run -q -p course-site -- sync --check
+      - name: Course website builds
+        run: cargo run -q -p course-site -- build --rev ${{ github.sha }}
+
+  # The SQL side: the committed query metadata matches the schema, and the
+  # repository tests run against a real PostgreSQL.
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: taquilla
+          POSTGRES_PASSWORD: taquilla
+          POSTGRES_DB: taquilla
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U taquilla"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://taquilla:taquilla@localhost:5432/taquilla
+      NATS_URL: nats://localhost:4222
+    steps:
+      # Not a `services:` entry: those cannot pass arguments, and JetStream
+      # needs `-js`.
+      - name: Start NATS with JetStream
+        run: docker run -d --name nats -p 4222:4222 nats:2-alpine -js
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
+      - name: Install sqlx-cli
+        run: cargo install sqlx-cli --version "~0.9" --no-default-features --features postgres,rustls --locked
+      - name: Apply the migrations
+        run: sqlx migrate run
+      - name: Query metadata (.sqlx) is up to date
+        run: cargo sqlx prepare --workspace --check -- --all-targets
+        env:
+          SQLX_OFFLINE: "false"
+      - name: Catalog repository against PostgreSQL
+        run: cargo test -p taquilla-catalog --test postgres -- --ignored
+      - name: Bookings (concurrency and gRPC) against PostgreSQL
+        run: cargo test -p taquilla-booking -- --ignored
+      - name: Outbox, consumers and NATS JetStream
+        run: cargo test -p taquilla-events -- --ignored
+      - name: Tickets (signing and door validation)
+        run: cargo test -p taquilla-tickets -- --ignored
+      - name: Sale saga end to end (duplicates, disorder, compensation, restart)
+        run: cargo test -p taquilla-saga-tests -- --ignored
+
+  # Supply chain: known vulnerabilities (RustSec), licenses and sources,
+  # as configured in `deny.toml`. Blocks the merge like `verify`.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
+
+  # The production images (module 16): the parameterized Dockerfile builds
+  # all six services and the run summary shows how big each image is.
+  # Informative: it does not block merges.
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the six images
+        run: |
+          {
+            echo '### Images'
+            echo '| Service | Size |'
+            echo '|---------|------|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for service in catalog booking gateway payments tickets notifications; do
+            docker buildx build --load --build-arg SERVICE=$service -t taquilla-$service .
+            size=$(docker image inspect taquilla-$service --format '{{.Size}}')
+            echo "| $service | $((size / 1000000)) MB |" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: The image starts and answers --version
+        run: docker run --rm taquilla-gateway --version
+
+  # Informative: line coverage of the workspace, shown in the run summary.
+  # It does not block merges; `verify` is the required check.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Coverage summary
+        run: |
+          {
+            echo '### Coverage'
+            echo '```'
+            cargo llvm-cov --workspace --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

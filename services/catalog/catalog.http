@@ -1,0 +1,62 @@
+# Requests for the catalog service. Open this file in VS Code (REST Client
+# extension) or IntelliJ (HTTP Client) and run each request.
+#
+#   cargo run -p taquilla-catalog
+
+@base = http://localhost:3000
+
+### Health
+GET {{base}}/health
+
+### Every show, first page
+GET {{base}}/shows
+
+### Concerts in Madrid
+GET {{base}}/shows?kind=concert&city=madrid
+
+### Search syntax from chapter 08, first page of size 1
+GET {{base}}/shows?q=noche%20city:sevilla&page=0&size=1
+
+### Detail
+GET {{base}}/shows/5b0f6a1e-0000-4000-8000-000000000005
+
+### Sessions and availability
+GET {{base}}/shows/5b0f6a1e-0000-4000-8000-000000000009/sessions
+
+### Not found (404)
+GET {{base}}/shows/5b0f6a1e-0000-4000-8000-000000000099
+
+### Publish a show (201 + Location)
+POST {{base}}/shows
+Content-Type: application/json
+x-correlation-id: demo-1
+
+{
+  "title": "Jazz en el parque",
+  "kind": "concert",
+  "city": "Madrid",
+  "venue": "Parque del Retiro",
+  "sessions": [
+    { "starts_at": "2030-07-01T20:00:00Z", "price": 2500, "capacity": { "type": "general", "layout": { "capacity": 800 } } }
+  ]
+}
+
+### Invalid: session in the past (422)
+POST {{base}}/shows
+Content-Type: application/json
+
+{
+  "title": "Ayer",
+  "kind": "cinema",
+  "city": "Sevilla",
+  "venue": "Cines Avenida",
+  "sessions": [
+    { "starts_at": "2020-01-01T20:00:00Z", "price": 2500, "capacity": { "type": "seats", "layout": [[1, 1], [1, 2]] } }
+  ]
+}
+
+### Wrong shape: missing fields (422)
+POST {{base}}/shows
+Content-Type: application/json
+
+{ "title": "x" }

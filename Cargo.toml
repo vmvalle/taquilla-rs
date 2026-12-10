@@ -1,0 +1,112 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "services/*", "tools/*", "tests/*"]
+
+[workspace.package]
+edition = "2024"
+version = "1.0.0"
+rust-version = "1.95" # AtomicU32::try_update (chapter 12)
+license = "Apache-2.0"
+repository = "https://github.com/vmvalle/taquilla-rs"
+# A course, not a library: nothing is published to crates.io.
+publish = false
+
+# Versions are pinned once here; every crate opts in with `dep.workspace = true`.
+[workspace.dependencies]
+taquilla-domain = { path = "crates/domain" }
+taquilla-catalog = { path = "services/catalog" }
+taquilla-proto = { path = "crates/proto" }
+taquilla-events = { path = "crates/events" }
+taquilla-service = { path = "crates/service" }
+taquilla-payments = { path = "services/payments" }
+taquilla-tickets = { path = "services/tickets" }
+taquilla-notifications = { path = "services/notifications" }
+taquilla-booking = { path = "services/booking" }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Dates without the system clock: the domain receives "now" as a parameter.
+chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
+thiserror = "2.0.21"
+# SIMD substring search, built once per search (chapter 17).
+memchr = "2.8"
+uuid = { version = "1.29", default-features = false, features = ["std", "serde"] }
+proptest = "1.12"
+# CPU sampling for the profiling example (chapter 17). Without its
+# `flamegraph` feature: that one pulls an old, vulnerable quick-xml
+# (`cargo deny` caught it); the SVG is drawn by the `inferno` CLI instead.
+pprof = "0.15"
+# Statistics-driven benchmarks (chapter 17).
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support", "plotters"] }
+anyhow = "1.0.105"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# Signed tickets (chapter 15).
+hmac = "0.13.0"
+sha2 = "0.11.3"
+hex = "0.4.3"
+qrcode = { version = "0.15.0", default-features = false, features = ["svg"] }
+# Async runtime. Each crate enables only the features it uses.
+tokio = { version = "1.54", default-features = false }
+tokio-util = { version = "0.7.20", default-features = false }
+tracing = "0.1.44"
+# HTTP: Axum on top of Tower services and middleware.
+axum = { version = "0.8.9", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+tower-http = { version = "0.7.1", default-features = false }
+# SQL checked at compile time against a real database (or the `.sqlx` cache).
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "chrono", "json"] }
+# gRPC: Tonic over HTTP/2, with Prost for the Protocol Buffers messages.
+tonic = "0.14.9"
+tonic-prost = "0.14.9"
+tonic-prost-build = "0.14.9"
+tonic-health = "0.14.9"
+tonic-reflection = "0.14.9"
+prost = "0.14.6"
+tokio-stream = { version = "0.1.19", default-features = false }
+# Messaging: NATS JetStream.
+async-nats = "0.53.0"
+futures-util = { version = "0.3.34", default-features = false }
+bytes = "1.12.2"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi", "json", "registry"] }
+# Observability (chapter 16).
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace"] }
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+envy = "0.4.2"
+
+# Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints we consciously relax (see docs/curso/07-modulos-tests.md).
+# `ShowRepository` inside `repository` is deliberate: the type is re-exported
+# at the root, where the module name is not visible.
+module_name_repetitions = "allow"
+# Too noisy; `#[must_use]` is added by hand where ignoring a result is a bug.
+must_use_candidate = "allow"
+
+# Release profile tuned for speed and size (measured in module 17).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# `release` with symbols and line tables, so a profiler can name the
+# functions: `cargo run --profile profiling ...` (chapter 17).
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+strip = false
+
+# Fast, debuggable builds for day-to-day work, with optimized dependencies.
+[profile.dev.package."*"]
+opt-level = 1

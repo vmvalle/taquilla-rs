@@ -1,0 +1,36 @@
+[package]
+name = "taquilla-domain"
+description = "Pure domain types and rules for Taquilla (no I/O)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[features]
+# Enables `clock::SystemClock`, which reads the operating system's clock.
+# Off by default: domain rules receive "now" from the caller.
+system-clock = ["chrono/clock"]
+
+[dependencies]
+chrono.workspace = true
+memchr.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+criterion.workspace = true
+proptest.workspace = true
+
+# `cargo bench -p taquilla-domain`. `harness = false`: criterion brings its
+# own `main` instead of the built-in test harness.
+[[bench]]
+name = "domain"
+harness = false
+
+[lints]
+workspace = true

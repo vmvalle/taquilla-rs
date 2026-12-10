@@ -1,0 +1,26 @@
+[package]
+name = "taquilla-notifications"
+description = "Notifications service: tells the buyer how their booking ended."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+taquilla-domain = { workspace = true, features = ["system-clock"] }
+taquilla-events.workspace = true
+taquilla-service.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
+
+[lints]
+workspace = true

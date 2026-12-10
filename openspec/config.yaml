@@ -1,0 +1,36 @@
+schema: spec-driven
+
+context: |
+  Language: es
+  All artifacts must be written in es.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: Taquilla, a ticketing platform (concerts, sports, cinema) built as a
+  hands-on Rust course for Java backend developers. Rust 2024 workspace:
+  crates/ (libraries), services/ (binaries), tools/ (course tooling).
+  Stack: Axum (REST), Tonic (gRPC), SQLx + PostgreSQL, NATS JetStream, Tokio.
+  One OpenSpec change per course module (mNN-topic), on Git Flow branch
+  feature/mNN-topic. Code identifiers and comments in English; specs and
+  course explanations in Spanish. Code must be as optimized as reasonable.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

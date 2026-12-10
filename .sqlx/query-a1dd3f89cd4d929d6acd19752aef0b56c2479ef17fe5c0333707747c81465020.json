@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into shows (id, title, kind, city, venue, description, title_key, city_key)\n             values ($1, $2, $3, $4, $5, $6, $7, $8)\n             on conflict (id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a1dd3f89cd4d929d6acd19752aef0b56c2479ef17fe5c0333707747c81465020"
+}

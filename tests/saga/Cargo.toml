@@ -1,0 +1,32 @@
+[package]
+name = "taquilla-saga-tests"
+description = "End-to-end tests of the sale saga: every service's consumer against one database, with duplicates, disorder and failures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+taquilla-domain.workspace = true
+taquilla-events.workspace = true
+taquilla-booking.workspace = true
+taquilla-catalog.workspace = true
+taquilla-payments.workspace = true
+taquilla-tickets.workspace = true
+taquilla-notifications.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["time"] }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+async-nats.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+tokio-util.workspace = true
+
+[lints]
+workspace = true

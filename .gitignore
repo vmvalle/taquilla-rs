@@ -1,0 +1,8 @@
+/target
+/site-dist
+.env
+*.profraw
+flamegraph.svg
+perf.data*
+*.folded
+/bench/java-catalog/target

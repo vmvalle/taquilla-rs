@@ -1,0 +1,33 @@
+[package]
+name = "taquilla-gateway"
+description = "Public REST gateway: validates requests and forwards them to the internal gRPC services."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+taquilla-service.workspace = true
+taquilla-domain.workspace = true
+taquilla-proto.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+axum = { workspace = true, features = ["http1", "json", "tokio", "tracing"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio-stream.workspace = true
+tonic.workspace = true
+tower-http = { workspace = true, features = ["trace", "timeout", "request-id"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
+tokio-stream = { workspace = true, features = ["net"] }
+
+[lints]
+workspace = true
