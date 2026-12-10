@@ -12,6 +12,7 @@ La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taq
 | Pieza | Dónde |
 |-------|-------|
 | Capítulos del curso (este texto) | [`docs/curso/`](.) |
+| Arquitectura del sistema: componentes y cómo se comunican | [`arquitectura.md`](arquitectura.md) |
 | Plan de estudio original, por módulos | [`docs/plan/`](../plan/README.md) |
 | Caso práctico: arquitectura, glosario y requisitos | [`docs/plan/00-caso-practico.md`](../plan/00-caso-practico.md) |
 | Especificaciones vivas (OpenSpec) | [`openspec/specs/`](../../openspec/specs) |
@@ -58,7 +59,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 16 | [Observabilidad y producción](16-observabilidad-produccion.md) | `tracing` y *spans*, `Option<Layer>`, `for<'de>`, métricas, sondas, Docker multietapa, `cargo deny` | `taquilla-service`, imágenes `distroless`, `docker compose` con Prometheus y Jaeger |
 | 17 | [Rendimiento y cierre](17-rendimiento-cierre.md) | `criterion` y `black_box`, SIMD con `memchr`, perfiles de compilación, *flamegraphs*, pruebas de carga | benchmarks del dominio, informe frente a Spring Boot, retrospectiva |
 
-Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
+Anexos: [Arquitectura del sistema](arquitectura.md) · [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
 
 ## Convenciones
 

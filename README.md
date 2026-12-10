@@ -5,6 +5,7 @@ Plataforma de venta de entradas (conciertos, deportes y cine) en Rust: REST con 
 Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada módulo añade una pieza al sistema y un capítulo que explica los conceptos con enlaces al código exacto.
 
 - 📘 Curso en Markdown: [`docs/curso/`](docs/curso/README.md)
+- 🏗️ Arquitectura: [`docs/curso/arquitectura.md`](docs/curso/arquitectura.md), los seis microservicios y cómo se comunican
 - 🌐 Web interactiva: <https://vmvalle.github.io/taquilla-rs/> (GitHub Pages)
 - 🗺️ Plan de estudio original: [`docs/plan/`](docs/plan/README.md)
 - 📐 Especificaciones (OpenSpec): [`openspec/`](openspec)

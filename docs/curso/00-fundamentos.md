@@ -4,7 +4,7 @@
 
 **Rama:** `feature/m00-basics` · **OpenSpec:** [`m00-basics`](../../openspec/changes/archive/2026-12-10-m00-basics/proposal.md) · **Código:** [`crates/basics`](../../crates/basics)
 
-Este capítulo es la base para leer el código de Taquilla sin tropezar con la sintaxis. Lo recorre todo con ejemplos pequeños de una taquilla de barrio (un recinto, unas butacas, unos precios), escritos en el crate [`taquilla-basics`](../../crates/basics/src/lib.rs#L1-L14 "//! Rust fundamentals"). Ese crate no lo usa ningún servicio: el modelo de verdad empieza en el capítulo 03.
+Este capítulo es la base para leer el código de Taquilla sin tropezar con la sintaxis. Lo recorre todo con ejemplos pequeños de una taquilla de barrio (un recinto, unas butacas, unos precios), escritos en el crate [`taquilla-basics`](../../crates/basics/src/lib.rs#L1-L14 "//! Rust fundamentals"). Ese crate no lo usa ningún servicio: el modelo de verdad empieza en el capítulo 03. Si antes quieres ver qué vas a construir, la página de [arquitectura](arquitectura.md) muestra los seis servicios y cómo se comunican.
 
 > [!NOTE]
 > Este fichero también es documentación del crate `taquilla-basics` (módulo `chapter`). `cargo test` compila **cada bloque de Rust de esta página**: los marcados con ▶ deben ejecutarse sin fallar y los que no compilan a propósito deben fallar con el código de error que indican.
