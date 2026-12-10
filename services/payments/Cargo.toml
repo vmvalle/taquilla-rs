@@ -1,0 +1,26 @@
+[package]
+name = "taquilla-payments"
+description = "Payments service: simulated gateway, bounded charge queue and booking expiration."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+taquilla-domain.workspace = true
+# The service reads the real clock; the domain crate cannot (no "clock" feature).
+chrono = { workspace = true, features = ["clock"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# `test-util` lets tests pause and advance Tokio's clock.
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

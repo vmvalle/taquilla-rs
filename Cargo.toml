@@ -21,6 +21,11 @@ proptest = "1.12"
 anyhow = "1.0.105"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+# Async runtime. Each crate enables only the features it uses.
+tokio = { version = "1.54", default-features = false }
+tokio-util = { version = "0.7.20", default-features = false }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
 [workspace.lints.rust]
