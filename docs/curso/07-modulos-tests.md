@@ -206,7 +206,7 @@ cargo test -p taquilla-domain -- --nocapture   # muestra los println! de los tes
 
 ## Clippy y lints
 
-Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L25-L39 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
+Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L30-L44 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
 
 - `unsafe_code = "forbid"`: el dominio no necesita `unsafe`, y `forbid` impide que nadie lo reactive localmente.
 - Clippy `all` y `pedantic` como avisos, que la CI convierte en errores.

@@ -15,6 +15,7 @@ Requisitos: [`rustup`](https://rustup.rs) (el toolchain se instala solo gracias 
 
 ```bash
 cargo run -p taquilla-catalog            # imprime la versión de la plataforma
+cargo run -p taquilla-payments           # cobros simulados con apagado ordenado (Ctrl+C)
 cargo test --workspace                   # tests unitarios, de integración y doctests
 cargo fmt --all --check                  # formato
 cargo clippy --workspace --all-targets -- -D warnings
@@ -28,6 +29,7 @@ cargo run -p course-site -- build        # genera la web en site-dist/
 Cargo.toml            workspace (versiones, lints y perfiles centralizados)
 crates/domain/        tipos y reglas de negocio puras, sin I/O
 services/catalog/     servicio de catálogo
+services/payments/    servicio de pagos: cola de cobros y expiración de reservas
 tools/course-site/    genera la web del curso y verifica sus enlaces
 docs/curso/           capítulos del curso (español)
 docs/plan/            plan de estudio original
