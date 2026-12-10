@@ -1,0 +1,4 @@
+[
+  { "title": "Noche de jazz", "kind": "concert", "city": "Madrid", "venue": "Sala Clamores" },
+  { "title": "Final de copa", "kind": "sports", "city": "Sevilla", "venue": "Estadio La Cartuja" }
+]
