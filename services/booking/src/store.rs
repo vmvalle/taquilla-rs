@@ -217,6 +217,10 @@ impl BookingStore {
     /// [`BookingError::InsufficientCapacity`], a pricing error, or
     /// [`BookingError::Storage`] if the database fails or the optimistic
     /// strategy runs out of retries.
+    #[tracing::instrument(
+        skip(self, request),
+        fields(session = %request.session, quantity = request.quantity, booking_id),
+    )]
     pub async fn reserve(
         &self,
         request: &BookingRequest,
@@ -240,6 +244,7 @@ impl BookingStore {
         let total = self.price(&taken, quantity)?;
 
         let id = BookingId::from(Uuid::new_v4());
+        tracing::Span::current().record("booking_id", tracing::field::display(id));
         let expires_at = now + self.config.hold;
         // `on conflict do nothing`: if a concurrent request with the same key
         // committed first, this insert waits for it and then inserts nothing.

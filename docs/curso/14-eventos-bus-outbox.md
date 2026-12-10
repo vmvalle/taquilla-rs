@@ -25,7 +25,7 @@
 | Debezium / outbox con CDC | Un *relay* propio con `for update skip locked` |
 | `@Transactional` que también publica | Insertar en `outbox` dentro de la **misma** transacción SQL |
 | *Consumer group* de Kafka | Consumidor duradero (*durable*) de JetStream |
-| `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` | [`RetryPolicy::verdict`](../../crates/events/src/consumer.rs#L126-L154 "pub fn verdict") y el tema `taquilla.dlq.<consumidor>` |
+| `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` | [`RetryPolicy::verdict`](../../crates/events/src/consumer.rs#L127-L155 "pub fn verdict") y el tema `taquilla.dlq.<consumidor>` |
 
 **NATS JetStream o Kafka.** Taquilla usa NATS JetStream porque es un solo binario, se arranca en un segundo y su cliente (`async-nats`) es Rust puro y asíncrono. Kafka conviene si ya lo operas y necesitas retención larga o reprocesar millones de mensajes; en Rust se usa con `rdkafka`, que envuelve la biblioteca C `librdkafka`. Los patrones de este capítulo (outbox, idempotencia, DLQ) valen igual para los dos, y el *trait* `Publisher` permitiría cambiar de bus sin tocar el *relay*.
 
@@ -122,12 +122,12 @@ sequenceDiagram
     end
 ```
 
-[`enqueue`](../../crates/events/src/outbox.rs#L21-L53 "pub async fn enqueue") recibe la conexión de la transacción (`&mut PgConnection`) e inserta todos los eventos en una sola sentencia con `unnest`, como hizo el catálogo con las sesiones en el capítulo 11. En `booking`, [`announce`](../../services/booking/src/store.rs#L583-L594 "async fn announce") la envuelve, y cada cambio de estado escribe su evento antes del `commit`:
+[`enqueue`](../../crates/events/src/outbox.rs#L21-L53 "pub async fn enqueue") recibe la conexión de la transacción (`&mut PgConnection`) e inserta todos los eventos en una sola sentencia con `unnest`, como hizo el catálogo con las sesiones en el capítulo 11. En `booking`, [`announce`](../../services/booking/src/store.rs#L588-L599 "async fn announce") la envuelve, y cada cambio de estado escribe su evento antes del `commit`:
 
 | Operación | Evento | Dónde |
 |-----------|--------|-------|
-| Reservar | `SeatsReserved` | [`BookingStore::reserve`](../../services/booking/src/store.rs#L211-L298 "pub async fn reserve") |
-| Cancelar | `BookingCancelled` | [`BookingStore::cancel`](../../services/booking/src/store.rs#L327-L344 "pub async fn cancel") |
+| Reservar | `SeatsReserved` | [`BookingStore::reserve`](../../services/booking/src/store.rs#L211-L303 "pub async fn reserve") |
+| Cancelar | `BookingCancelled` | [`BookingStore::cancel`](../../services/booking/src/store.rs#L332-L349 "pub async fn cancel") |
 | Caducar | `BookingExpired` | [`release_expired`](../../services/booking/src/expiration.rs#L29-L111 "pub async fn release_expired") |
 | Publicar un espectáculo | `ShowPublished` | [`PgRepository::publish`](../../services/catalog/src/repository/postgres.rs#L150-L206 "async fn publish(&self, show: Show)") |
 
@@ -161,7 +161,7 @@ tx.commit().await?;
 - **Se para en el primer fallo.** Lo publicado hasta ahí se marca y el resto espera a la siguiente pasada. Si siguiera adelante, un evento posterior adelantaría a uno anterior.
 - **Al menos una vez.** Si el proceso muere después de publicar y antes del `commit`, esos eventos siguen pendientes y se publicarán otra vez. Por eso los consumidores tienen que ser idempotentes.
 
-[`relay`](../../crates/events/src/outbox.rs#L156-L187 "pub async fn relay") repite la pasada cada 250 ms con el esquema de siempre (`interval`, `select!`, `CancellationToken`). Si una pasada llena el lote, vuelve enseguida en lugar de esperar al siguiente tic: hay más pendientes. [`connect_from_env`](../../crates/events/src/bus.rs#L115-L130 "pub async fn connect_from_env") conecta si existe `NATS_URL`, y [`spawn_relay`](../../crates/events/src/bus.rs#L132-L144 "pub fn spawn_relay") arranca el *relay*. Sin ella, los eventos esperan en la tabla, lo cual es inofensivo: un *relay* arrancado más tarde los publica todos. El `main` de [`booking`](../../services/booking/src/main.rs#L33-L140 "async fn main()") y el de `catalog` cancelan el *token* al apagarse y **esperan** a que el *relay* termine su pasada.
+[`relay`](../../crates/events/src/outbox.rs#L166-L208 "pub async fn relay") repite la pasada cada 250 ms con el esquema de siempre (`interval`, `select!`, `CancellationToken`). Si una pasada llena el lote, vuelve enseguida en lugar de esperar al siguiente tic: hay más pendientes. [`connect_optional`](../../crates/events/src/bus.rs#L115-L132 "pub async fn connect_optional") conecta si hay `NATS_URL`, y [`spawn_relay`](../../crates/events/src/bus.rs#L134-L146 "pub fn spawn_relay") arranca el *relay*. Sin ella, los eventos esperan en la tabla, lo cual es inofensivo: un *relay* arrancado más tarde los publica todos. El `main` de [`booking`](../../services/booking/src/main.rs#L60-L172 "async fn main()") y el de `catalog` cancelan el *token* al apagarse y **esperan** a que el *relay* termine su pasada.
 
 > [!IMPORTANT]
 > **Futuros que tienen que ser `Send`.** [`Publisher::publish`](../../crates/events/src/outbox.rs#L71-L78 "pub trait Publisher") devuelve `impl Future<Output = ...> + Send`. El *relay* corre en `tokio::spawn` sobre un *runtime* multihilo: entre un `.await` y el siguiente, la tarea puede continuar en **otro hilo**. Así que todo lo que el futuro guarda a través de un `.await` tiene que poder cambiar de hilo. Si una implementación mantuviera un `std::sync::MutexGuard` vivo mientras espera, su futuro no sería `Send` y **no compilaría**. Por eso el bus falso de los tests suelta el candado antes de devolver el futuro. En Java no existe esta comprobación: un `CompletableFuture` continúa en el hilo que toque, y si llevaba un candado de `synchronized` lo descubres en producción.
@@ -187,7 +187,7 @@ self.js
 
 ## Consumidores idempotentes
 
-Como la entrega es al menos una vez, el mismo evento puede llegar dos veces. Un consumidor implementa el *trait* [`Handler`](../../crates/events/src/consumer.rs#L20-L29 "pub trait Handler"), que recibe la transacción y el sobre, y [`process`](../../crates/events/src/consumer.rs#L51-L91 "pub async fn process") lo envuelve:
+Como la entrega es al menos una vez, el mismo evento puede llegar dos veces. Un consumidor implementa el *trait* [`Handler`](../../crates/events/src/consumer.rs#L21-L30 "pub trait Handler"), que recibe la transacción y el sobre, y [`process`](../../crates/events/src/consumer.rs#L52-L92 "pub async fn process") lo envuelve:
 
 ```rust
 let mut tx = pool.begin().await?;
@@ -211,7 +211,7 @@ Ok(Outcome::Applied)
 
 ## Reintentos y cartas muertas
 
-[`run`](../../crates/events/src/consumer.rs#L157-L247 "pub async fn run") es el bucle del consumidor. Por cada mensaje decide entre tres respuestas a JetStream:
+[`run`](../../crates/events/src/consumer.rs#L158-L217 "pub async fn run") es el bucle del consumidor. Por cada mensaje decide entre tres respuestas a JetStream:
 
 | Respuesta | Cuándo | Qué hace JetStream |
 |-----------|--------|--------------------|
@@ -221,7 +221,7 @@ Ok(Outcome::Applied)
 
 Antes del `term`, el mensaje se copia al tema `taquilla.dlq.<consumidor>`, la **cola de cartas muertas**, con dos cabeceras: el motivo y el tema original. Ahí espera a que alguien lo revise.
 
-El bucle distingue dos clases de fallo con un `enum` privado, [`Failure`](../../crates/events/src/consumer.rs#L249-L255 "enum Failure"): `Unprocessable` (JSON roto o tipo desconocido: reintentar no lo arregla, va directo a la DLQ) y `Retryable`. Para los segundos, la decisión es una función pura, [`RetryPolicy::verdict`](../../crates/events/src/consumer.rs#L126-L154 "pub fn verdict"): espera exponencial desde 500 ms (500 ms, 1 s, 2 s…) con tope de 30 s, y cartas muertas al quinto intento. Al ser pura se prueba sin bus ni base, en su propio ejemplo de documentación.
+El bucle distingue dos clases de fallo con un `enum` privado, [`Failure`](../../crates/events/src/consumer.rs#L299-L305 "enum Failure"): `Unprocessable` (JSON roto o tipo desconocido: reintentar no lo arregla, va directo a la DLQ) y `Retryable`. Para los segundos, la decisión es una función pura, [`RetryPolicy::verdict`](../../crates/events/src/consumer.rs#L127-L155 "pub fn verdict"): espera exponencial desde 500 ms (500 ms, 1 s, 2 s…) con tope de 30 s, y cartas muertas al quinto intento. Al ser pura se prueba sin bus ni base, en su propio ejemplo de documentación.
 
 Un mensaje que siempre falla **no bloquea** a los demás: mientras espera su reentrega, el consumidor sigue con los siguientes. El precio es el orden: el mensaje reintentado llegará después de otros posteriores.
 
@@ -251,7 +251,7 @@ Taquilla publica en orden (el *relay* se para en el primer fallo), pero los cons
 - `PgRepository::publish` del catálogo escribe `ShowPublished`.
 - `docker-compose.yml` tiene un servicio `nats` con JetStream, y el CI lo arranca en el trabajo `database`.
 
-> **Así evolucionó.** En el [capítulo 15](15-saga-servicios.md), `DomainEvent` gana `BookingPaid`, `RefundRequested` y `PaymentRefunded`, y `BookingCancelled` un campo opcional `reason`: justo la regla de evolución de este capítulo. El arranque del bus se separa en `connect_from_env`, `spawn_relay` y `spawn_consumer`, porque los servicios nuevos consumen además de publicar.
+> **Así evolucionó.** En el [capítulo 15](15-saga-servicios.md), `DomainEvent` gana `BookingPaid`, `RefundRequested` y `PaymentRefunded`, y `BookingCancelled` un campo opcional `reason`: justo la regla de evolución de este capítulo. El arranque del bus se separa en `connect_optional`, `spawn_relay` y `spawn_consumer`, porque los servicios nuevos consumen además de publicar.
 
 ## Pruébalo tú
 

@@ -5,9 +5,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
 
 [dependencies]
+taquilla-service.workspace = true
 taquilla-domain.workspace = true
 taquilla-proto.workspace = true
 anyhow.workspace = true

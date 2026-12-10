@@ -76,11 +76,14 @@ impl Booking for BookingService {
             idempotency_key: request.idempotency_key,
             correlation_id,
         };
-        let reservation = self
-            .store
-            .reserve(&booking, self.clock.now())
-            .await
-            .map_err(status)?;
+        let started = std::time::Instant::now();
+        let result = self.store.reserve(&booking, self.clock.now()).await;
+        // Answers "how long does booking take, and how often is it sold
+        // out?" from `/metrics`. Labels with a few fixed values only.
+        metrics::histogram!("taquilla_reserve_duration_seconds")
+            .record(started.elapsed().as_secs_f64());
+        metrics::counter!("taquilla_bookings_total", "outcome" => outcome(&result)).increment(1);
+        let reservation = result.map_err(status)?;
         self.announce(&reservation);
         Ok(Response::new(reply(&reservation)))
     }
@@ -178,6 +181,21 @@ pub fn status(error: BookingError) -> Status {
             tracing::error!(%error, "booking failed");
             Status::internal("internal error")
         }
+    }
+}
+
+/// The `outcome` label of `taquilla_bookings_total`.
+const fn outcome(result: &Result<Reservation, BookingError>) -> &'static str {
+    match result {
+        Ok(reservation) if reservation.replayed => "replayed",
+        Ok(_) => "created",
+        Err(BookingError::InsufficientCapacity { .. }) => "sold_out",
+        Err(
+            BookingError::InvalidQuantity { .. }
+            | BookingError::SessionNotFound(_)
+            | BookingError::BookingNotFound(_),
+        ) => "invalid",
+        Err(_) => "error",
     }
 }
 

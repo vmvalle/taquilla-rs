@@ -112,18 +112,20 @@ impl Publisher for JetStreamPublisher {
 /// How often an idle relay looks at the outbox.
 pub const RELAY_PERIOD: Duration = Duration::from_millis(250);
 
-/// Connects to the NATS of `NATS_URL` and makes sure the stream exists, or
-/// returns `None` if the variable is not set. Without a bus the events wait
-/// in the outbox, which is harmless: a relay started later publishes them.
+/// Connects to NATS at `url` and makes sure the stream exists, or returns
+/// `None` if there is no URL. Without a bus the events wait in the outbox,
+/// which is harmless: a relay started later publishes them.
 ///
 /// # Errors
-/// If `NATS_URL` is set but NATS cannot be reached or set up.
-pub async fn connect_from_env() -> Result<Option<jetstream::Context>, async_nats::Error> {
-    let Ok(url) = std::env::var("NATS_URL") else {
+/// If NATS cannot be reached or set up.
+pub async fn connect_optional(
+    url: Option<&str>,
+) -> Result<Option<jetstream::Context>, async_nats::Error> {
+    let Some(url) = url else {
         tracing::info!("no NATS_URL: events stay in the outbox");
         return Ok(None);
     };
-    let js = connect(&url).await?;
+    let js = connect(url).await?;
     ensure_stream(&js).await?;
     tracing::info!(url, "connected to NATS JetStream");
     Ok(Some(js))

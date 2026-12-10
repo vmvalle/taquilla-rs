@@ -24,6 +24,7 @@ cargo run -p taquilla-gateway            # API pública REST + SSE en http://loc
 cargo run -p taquilla-payments --example charge_queue   # cobros simulados con apagado ordenado (Ctrl+C)
 docker compose up -d postgres nats       # PostgreSQL y el bus de eventos (NATS JetStream)
 cargo test -p taquilla-saga-tests -- --ignored   # la saga de venta completa (con DATABASE_URL y NATS_URL)
+docker compose up -d --build            # todo: los 6 servicios, Prometheus (:9090) y Jaeger (:16686)
 cargo test --workspace                   # tests unitarios, de integración y doctests
 cargo fmt --all --check                  # formato
 cargo clippy --workspace --all-targets -- -D warnings
@@ -38,7 +39,7 @@ Cargo.toml            workspace (versiones, lints y perfiles centralizados)
 crates/domain/        tipos y reglas de negocio puras, sin I/O
 crates/proto/         contratos Protocol Buffers y código gRPC generado
 crates/events/        eventos de dominio, outbox, relay a NATS JetStream y consumidores idempotentes
-crates/service/       arranque común de los servicios (logs, PostgreSQL, señal de apagado)
+crates/service/       arranque común: configuración, logs y trazas, métricas, /health, /ready y /metrics
 services/catalog/     servicio de catálogo: API REST con Axum sobre PostgreSQL (SQLx)
 services/booking/     servicio de reservas (gRPC): tres estrategias sin sobreventa, idempotencia y expiración
 services/gateway/     única puerta pública: REST + SSE que traduce a gRPC
@@ -52,6 +53,9 @@ tools/course-site/    genera la web del curso y verifica sus enlaces
 docs/curso/           capítulos del curso (español)
 docs/plan/            plan de estudio original
 openspec/             especificaciones y un cambio por módulo
+Dockerfile            imagen de cualquier servicio (cargo-chef + distroless)
+deploy/               configuración de Prometheus
+deny.toml             política de dependencias (cargo deny)
 ```
 
 ## Flujo de trabajo

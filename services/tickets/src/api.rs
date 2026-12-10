@@ -46,6 +46,7 @@ impl AppState {
 /// The router.
 pub fn app(state: AppState) -> Router {
     Router::new()
+        .route("/health", get(|| async { "ok" }))
         .route("/bookings/{id}/tickets", get(list))
         .route("/tickets/{id}/qr.svg", get(qr))
         .route("/tickets/validate", post(validate))
@@ -131,14 +132,17 @@ pub struct Admitted {
 /// First the signature, without touching the database: a forged code never
 /// costs a query. Then one atomic `update ... where used_at is null`: if two
 /// doors scan the same ticket at the same moment, only one update matches.
+#[tracing::instrument(skip_all, fields(ticket_id))]
 async fn validate(
     State(state): State<AppState>,
     Json(request): Json<ValidateRequest>,
 ) -> Result<Json<Admitted>, ApiError> {
     let ticket = state.keys.verify(&request.code).map_err(|error| {
         tracing::warn!(%error, "invalid ticket code");
+        metrics::counter!("taquilla_door_scans_total", "result" => "forged").increment(1);
         ApiError::Forbidden
     })?;
+    tracing::Span::current().record("ticket_id", tracing::field::display(ticket));
     let admitted = sqlx::query!(
         "update tickets set used_at = now()
           where id = $1 and used_at is null
@@ -148,6 +152,7 @@ async fn validate(
     .fetch_optional(&state.pool)
     .await?;
     if let Some(row) = admitted {
+        metrics::counter!("taquilla_door_scans_total", "result" => "admitted").increment(1);
         return Ok(Json(Admitted {
             ticket_id: ticket,
             booking_id: row.booking_id,
@@ -161,6 +166,8 @@ async fn validate(
     )
     .fetch_one(&state.pool)
     .await?;
+    metrics::counter!("taquilla_door_scans_total", "result" => if known { "already_used" } else { "unknown" })
+        .increment(1);
     Err(if known {
         ApiError::AlreadyUsed
     } else {

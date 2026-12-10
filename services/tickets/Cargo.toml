@@ -5,6 +5,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
 
 [dependencies]
@@ -14,6 +15,7 @@ taquilla-service.workspace = true
 anyhow.workspace = true
 axum = { workspace = true, features = ["http1", "json", "tokio", "tracing"] }
 hex.workspace = true
+metrics.workspace = true
 hmac.workspace = true
 qrcode.workspace = true
 serde.workspace = true

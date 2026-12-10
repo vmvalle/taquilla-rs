@@ -8,6 +8,8 @@ version = "0.1.0"
 rust-version = "1.95" # AtomicU32::try_update (chapter 12)
 license = "Apache-2.0"
 repository = "https://github.com/vmvalle/taquilla-rs"
+# A course, not a library: nothing is published to crates.io.
+publish = false
 
 # Versions are pinned once here; every crate opts in with `dep.workspace = true`.
 [workspace.dependencies]
@@ -56,7 +58,15 @@ tokio-stream = { version = "0.1.19", default-features = false }
 async-nats = "0.53.0"
 futures-util = { version = "0.3.34", default-features = false }
 bytes = "1.12.2"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi", "json", "registry"] }
+# Observability (chapter 16).
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace"] }
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
+envy = "0.4.2"
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
 [workspace.lints.rust]

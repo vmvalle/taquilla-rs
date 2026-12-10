@@ -45,6 +45,12 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Reembolso | `RefundRequested`, `PaymentRefunded` | Devolución de un cobro de una reserva que ya no vale. |
 | Código de la entrada | `SigningKeys::sign` | `<entrada>.<clave>.<firma HMAC>`, lo que contiene el QR. |
 | Aviso | `notifications` | Mensaje al comprador sobre cómo terminó su reserva. |
+| Configuración | `Config`, `config::from_env` | `struct` leído de variables de entorno al arrancar (capítulo 16). |
+| Secreto | `Secret` | Valor que nunca se imprime: `Debug` muestra `***`. |
+| Traza, tramo | *span* | Intervalo con nombre y campos que heredan los logs de dentro. |
+| Identificador de correlación | `correlation_id` | Une los logs y trazas de una misma compra en todos los servicios. |
+| Sonda de vida / de disponibilidad | `/health`, `/ready` | ¿Está vivo? ¿Puede atender ahora? |
+| Métricas | `/metrics` | Contadores, *gauges* e histogramas en formato Prometheus. |
 
 ## Eventos de dominio
 
