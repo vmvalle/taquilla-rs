@@ -12,10 +12,10 @@
 //!
 //! ```compile_fail,E0599
 //! use chrono::{TimeZone, Utc};
-//! use taquilla_domain::booking::BookingId;
+//! use taquilla_domain::ids::BookingId;
 //! use taquilla_domain::typestate::TypedBooking;
 //!
-//! let pending = TypedBooking::new(BookingId(1), Vec::new(), Utc.timestamp_opt(0, 0).unwrap());
+//! let pending = TypedBooking::new(BookingId::from(uuid::Uuid::nil()), Vec::new(), Utc.timestamp_opt(0, 0).unwrap());
 //! pending.issue(2); // error[E0599]: no method named `issue` for `TypedBooking<Pending>`
 //! ```
 
@@ -146,19 +146,19 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
 
+    fn five() -> BookingId {
+        BookingId::from(uuid::Uuid::from_u128(5))
+    }
+
     fn pending() -> TypedBooking<Pending> {
-        TypedBooking::new(
-            BookingId(5),
-            Vec::new(),
-            Utc.timestamp_opt(1_000, 0).unwrap(),
-        )
+        TypedBooking::new(five(), Vec::new(), Utc.timestamp_opt(1_000, 0).unwrap())
     }
 
     #[test]
     fn happy_path() {
         let issued = pending().pay().issue(4);
         assert_eq!(issued.state().tickets, 4);
-        assert_eq!(issued.id, BookingId(5));
+        assert_eq!(issued.id, five());
     }
 
     #[test]
