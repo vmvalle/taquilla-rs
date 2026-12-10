@@ -27,6 +27,7 @@ flowchart LR
 |-------|-------|
 | Capítulos del curso (este texto) | [`docs/curso/`](.) |
 | Arquitectura del sistema: componentes y cómo se comunican | [`arquitectura.md`](arquitectura.md) |
+| Guías de operación: poner el proyecto en marcha, arrancar los servicios, pruebas, carga y monitorización | [`docs/guia/`](../guia/README.md) |
 | Mapa de tecnologías: qué es cada biblioteca y herramienta, y su equivalente en Java | [`tecnologias.md`](tecnologias.md) |
 | Plan de estudio original, por módulos | [`docs/plan/`](../plan/README.md) |
 | Caso práctico: arquitectura, glosario y requisitos | [`docs/plan/00-caso-practico.md`](../plan/00-caso-practico.md) |

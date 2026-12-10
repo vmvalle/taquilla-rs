@@ -6,7 +6,8 @@
 //!   With `--check` nothing is written and the process fails if any anchor is
 //!   stale, which is what CI runs.
 //! * `course-site build [--out DIR] [--repo URL] [--rev REV]` renders
-//!   `docs/curso/*.md` into a static, interactive website.
+//!   `docs/curso/*.md` (the course) and `docs/guia/*.md` (the operations
+//!   guides) into a static, interactive website.
 
 mod html;
 mod links;

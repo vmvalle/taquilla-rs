@@ -6,6 +6,7 @@ idempotency key. With a known capacity, the accepted bookings must be
 *exactly* capacity / quantity: not one more (overselling), not one less.
 
     python3 bench/load/opening.py --requests 3000 --workers 64
+    python3 bench/load/opening.py --session <id> --requests 500   # any other session
 
 Standard library only. It measures correctness under contention, not peak
 throughput: for that, use oha on a read endpoint.
@@ -26,10 +27,10 @@ SESSION = "00000000-0000-4000-8000-00000000a017"
 local = threading.local()
 
 
-def book(host: str, port: int, quantity: int) -> tuple[int, float]:
+def book(host: str, port: int, session: str, quantity: int) -> tuple[int, float]:
     if not hasattr(local, "conn"):
         local.conn = http.client.HTTPConnection(host, port, timeout=10)
-    body = json.dumps({"session_id": SESSION, "quantity": quantity})
+    body = json.dumps({"session_id": session, "quantity": quantity})
     headers = {"content-type": "application/json", "idempotency-key": str(uuid.uuid4())}
     started = time.perf_counter()
     local.conn.request("POST", "/bookings", body, headers)
@@ -45,11 +46,12 @@ def main() -> None:
     parser.add_argument("--requests", type=int, default=3000)
     parser.add_argument("--workers", type=int, default=64)
     parser.add_argument("--quantity", type=int, default=2)
+    parser.add_argument("--session", default=SESSION, help="session to buy (default: the one of bench/load/seed.sql)")
     args = parser.parse_args()
 
     started = time.perf_counter()
     with ThreadPoolExecutor(args.workers) as pool:
-        results = list(pool.map(lambda _: book(args.host, args.port, args.quantity), range(args.requests)))
+        results = list(pool.map(lambda _: book(args.host, args.port, args.session, args.quantity), range(args.requests)))
     elapsed = time.perf_counter() - started
 
     codes = Counter(code for code, _ in results)

@@ -284,6 +284,9 @@ Ignorar un aviso no es esconderlo: cada excepción va en `deny.toml` con su iden
 
 ## Pruébalo tú
 
+> [!TIP]
+> La [guía de monitorización](../guia/05-monitorizacion.md) recoge, paso a paso, cómo usar todo lo de este capítulo: consultas de Prometheus listas para copiar, búsquedas en Jaeger, las colas de NATS y las consultas de PostgreSQL.
+
 ```bash
 git switch feature/m16-observability
 docker compose up -d --build            # la primera vez tarda: compila las dependencias

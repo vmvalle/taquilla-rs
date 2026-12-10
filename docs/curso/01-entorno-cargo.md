@@ -295,9 +295,9 @@ mod tests {
 
 Este curso se genera con [`tools/course-site`](../../tools/course-site), un binario del propio workspace. Es Rust de verdad y lo irás entendiendo a medida que avances:
 
-- [`main`](../../tools/course-site/src/main.rs#L23-L61 "fn main") lee argumentos sin dependencias externas y devuelve un `ExitCode`.
+- [`main`](../../tools/course-site/src/main.rs#L24-L62 "fn main") lee argumentos sin dependencias externas y devuelve un `ExitCode`.
 - [`locate`](../../tools/course-site/src/links.rs#L54-L74 "pub fn locate") encuentra el rango de líneas de cada enlace del curso. Así, si el código se mueve, `cargo run -p course-site -- sync` actualiza los enlaces y la CI falla si alguien lo olvida.
-- [`render`](../../tools/course-site/src/render.rs#L108-L130 "pub fn render") convierte el Markdown en HTML con los cuestionarios y la vista de código.
+- [`render`](../../tools/course-site/src/render.rs#L110-L132 "pub fn render") convierte el Markdown en HTML con los cuestionarios y la vista de código.
 
 Vuelve a mirarlo tras el capítulo 06 (iteradores) y el 08 (*lifetimes*): `Event<'_>` y `CowStr` son préstamos en acción.
 

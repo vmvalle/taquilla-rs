@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::html::{escape, json_string};
-use crate::render::{Context, Rendered, render};
+use crate::render::{Context, Rendered, guide_file, render};
 
 const STYLE: &str = include_str!("../assets/style.css");
 const SCRIPT: &str = include_str!("../assets/app.js");
@@ -86,51 +86,61 @@ struct Page {
 enum Kind {
     Home,
     Chapter,
+    /// Operations guides, from `docs/guia`.
+    Guide,
     Appendix,
 }
 
 /// Renders every page and writes the site to `options.out`.
 pub fn build(options: &BuildOptions) -> Result<(), String> {
     let pages_dir = Path::new("docs/curso");
-    let source_dir = options.root.join(pages_dir);
-    let mut files: Vec<PathBuf> = fs::read_dir(&source_dir)
-        .map_err(|e| format!("{}: {e}", source_dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "md"))
-        .collect();
-    files.sort();
-
+    let guides_dir = Path::new("docs/guia");
     let ctx = Context {
         root: &options.root,
         repo: &options.repo,
         rev: &options.rev,
         pages_dir,
+        guides_dir,
     };
-    let mut pages = Vec::with_capacity(files.len());
-    for path in &files {
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or_default()
-            .to_owned();
-        let markdown = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let (kind, file) = if stem == "README" {
-            (Kind::Home, "index".to_owned())
-        } else if stem.as_bytes().first().is_some_and(u8::is_ascii_digit) {
-            (Kind::Chapter, stem.clone())
-        } else {
-            (Kind::Appendix, stem.clone())
-        };
-        let rel = pages_dir.join(path.file_name().unwrap_or_default());
-        let md_path = options.root.join(&rel);
-        let rendered = render(&ctx, &md_path, &markdown, &file);
-        pages.push(Page {
-            key: file.clone(),
-            file,
-            kind,
-            meta: read_meta(&markdown),
-            rendered,
-        });
+    let mut pages = Vec::new();
+    for dir in [pages_dir, guides_dir] {
+        let source_dir = options.root.join(dir);
+        let mut files: Vec<PathBuf> = fs::read_dir(&source_dir)
+            .map_err(|e| format!("{}: {e}", source_dir.display()))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "md"))
+            .collect();
+        files.sort();
+        for path in &files {
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_owned();
+            let markdown =
+                fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let (kind, file) = if dir == guides_dir {
+                (Kind::Guide, guide_file(&stem))
+            } else if stem == "README" {
+                (Kind::Home, "index".to_owned())
+            } else if stem.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+                (Kind::Chapter, stem.clone())
+            } else {
+                (Kind::Appendix, stem.clone())
+            };
+            let md_path = options
+                .root
+                .join(dir)
+                .join(path.file_name().unwrap_or_default());
+            let rendered = render(&ctx, &md_path, &markdown, &file);
+            pages.push(Page {
+                key: file.clone(),
+                file,
+                kind,
+                meta: read_meta(&markdown),
+                rendered,
+            });
+        }
     }
 
     fs::create_dir_all(options.out.join("assets")).map_err(|e| e.to_string())?;
@@ -142,7 +152,7 @@ pub fn build(options: &BuildOptions) -> Result<(), String> {
     }
     fs::write(options.out.join(".nojekyll"), "").map_err(|e| e.to_string())?;
 
-    // Home first, then chapters in order, then appendices.
+    // Home first, then chapters in order, then guides, then appendices.
     pages.sort_by(|a, b| (a.kind as u8, &a.file).cmp(&(b.kind as u8, &b.file)));
     let course_json = course_json(&pages);
     for (index, page) in pages.iter().enumerate() {
@@ -218,6 +228,7 @@ fn sidebar(pages: &[Page], current: usize) -> String {
     let mut html = String::from("<nav class=\"sidebar\" aria-label=\"Capítulos\"><ul>");
     let mut phase = "";
     let mut appendix_open = false;
+    let mut guides_open = false;
     for (i, p) in pages.iter().enumerate() {
         let active = if i == current {
             " class=\"active\" aria-current=\"page\""
@@ -242,6 +253,18 @@ fn sidebar(pages: &[Page], current: usize) -> String {
                     p.file,
                     p.key,
                     escape(number(p)),
+                    escape(short_title(&p.rendered.title))
+                );
+            }
+            Kind::Guide => {
+                if !guides_open {
+                    guides_open = true;
+                    html.push_str("<li class=\"phase\">Guías de operación</li>");
+                }
+                let _ = write!(
+                    html,
+                    "<li><a href=\"{}.html\"{active}>{}</a></li>",
+                    p.file,
                     escape(short_title(&p.rendered.title))
                 );
             }
