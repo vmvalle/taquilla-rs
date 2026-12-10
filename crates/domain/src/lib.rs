@@ -30,6 +30,7 @@ mod repository;
 pub mod booking;
 pub mod catalog;
 pub mod pricing;
+pub mod query;
 pub mod show;
 pub mod text;
 pub mod typestate;
@@ -59,6 +60,10 @@ pub const fn version() -> &'static str {
 /// by `cargo test` and must fail with the documented error code.
 #[doc = include_str!("../../../docs/curso/errores-ownership.md")]
 pub mod ownership_errors {}
+
+/// Lifetime and shared-state mistakes made on purpose, checked the same way.
+#[doc = include_str!("../../../docs/curso/errores-lifetimes.md")]
+pub mod lifetime_errors {}
 
 #[cfg(test)]
 mod tests {

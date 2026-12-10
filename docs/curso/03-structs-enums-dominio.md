@@ -28,7 +28,7 @@
 
 ## Structs y `derive`
 
-Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L119-L140 "pub struct Show") es un struct con nombre de campos, como un `record`:
+Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L154-L175 "pub struct Show") es un struct con nombre de campos, como un `record`:
 
 ```compare
 --- java
@@ -61,7 +61,7 @@ pub struct Show {
 
 No siempre se puede derivar:
 
-- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L33-L45 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
+- `Copy` exige que **todos** los campos sean `Copy`. [`Seat`](../../crates/domain/src/show.rs#L68-L80 "pub struct Seat") (dos `u8`) lo es; `Show` no, porque `String` gestiona memoria del montón y copiarlo bit a bit produciría dos dueños.
 - `Eq` exige igualdad total. Un struct con un `f64` solo puede ser `PartialEq`, porque `NaN != NaN`.
 
 ```rust,compile_fail
@@ -73,11 +73,11 @@ fn main() {}
 ```
 
 > [!TIP]
-> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L194-L197 "fn seat_is_two_bytes") lo confirma.
+> No derives `Clone` «por si acaso» en tipos grandes: cada `.clone()` es una copia profunda escondida. Taquilla deriva `Copy` solo en tipos diminutos (`ShowKind`, `Seat`, `BookingId`). El test [`seat_is_two_bytes`](../../crates/domain/src/show.rs#L229-L232 "fn seat_is_two_bytes") lo confirma.
 
 ## Enums con datos
 
-[`ShowKind`](../../crates/domain/src/show.rs#L9-L20 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L59-L81 "pub enum Capacity"):
+[`ShowKind`](../../crates/domain/src/show.rs#L12-L23 "pub enum ShowKind") es un enum clásico, sin datos. Pero los enums de Rust pueden llevar datos distintos en cada variante. El aforo de un concierto (zonas), de un cine (butacas) y de un partido (general) conviven en un único tipo, [`Capacity`](../../crates/domain/src/show.rs#L94-L116 "pub enum Capacity"):
 
 ```rust
 pub enum Capacity {
@@ -109,7 +109,7 @@ pub enum Capacity {
 
 ## `match` exhaustivo
 
-[`Capacity::total`](../../crates/domain/src/show.rs#L84-L105 "pub fn total") calcula el aforo con un `match`:
+[`Capacity::total`](../../crates/domain/src/show.rs#L119-L140 "pub fn total") calcula el aforo con un `match`:
 
 ```rust
 pub fn total(&self) -> u32 {
@@ -144,7 +144,7 @@ fn main() {}
 
 Cuando solo interesa una variante, `match` es demasiado largo:
 
-- [`Capacity::zone`](../../crates/domain/src/show.rs#L107-L116 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
+- [`Capacity::zone`](../../crates/domain/src/show.rs#L142-L151 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
 - [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L202-L207 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
 - `if let Some(z) = capacity.zone("floor") { ... }` ejecuta el bloque solo si hay valor.
 
