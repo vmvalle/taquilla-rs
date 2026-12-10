@@ -32,7 +32,7 @@ La diferencia de fondo: Spring descubre los *handlers* por reflexión al arranca
 
 ## Rutas y *handlers*
 
-[`router`](../../services/catalog/src/api.rs#L31-L39 "pub fn router") declara las rutas del servicio:
+[`router`](../../services/catalog/src/api.rs#L30-L41 "pub fn router") declara las rutas del servicio:
 
 | Método | Ruta | Respuesta |
 |--------|------|-----------|
@@ -42,18 +42,20 @@ La diferencia de fondo: Spring descubre los *handlers* por reflexión al arranca
 | GET | `/shows/{id}` | Detalle o `404` |
 | GET | `/shows/{id}/sessions` | Sesiones y plazas disponibles |
 
-Un *handler* es una `async fn` cuyos parámetros son **extractores** y cuyo resultado implementa `IntoResponse`. Así es [`show_detail`](../../services/catalog/src/api.rs#L103-L114 "async fn show_detail"):
+Un *handler* es una `async fn` cuyos parámetros son **extractores** y cuyo resultado implementa `IntoResponse`. Así es [`show_detail`](../../services/catalog/src/api.rs#L100-L108 "async fn show_detail"):
 
 ```rust
-async fn show_detail(
-    State(state): State<AppState>,
+async fn show_detail<R: CatalogRepository>(
+    State(state): State<AppState<R>>,
     id: Result<Path<ShowId>, PathRejection>,
 ) -> Result<Json<ShowDto>, ApiError> {
     let Path(id) = id.map_err(|rejection| ApiError::BadRequest(rejection.body_text()))?;
-    let catalog = read(&state)?;
-    catalog.find(&id).map(|show| Json(ShowDto::from(show))).ok_or(ApiError::NotFound)
+    let show = state.repo.find(id).await?.ok_or(ApiError::NotFound)?;
+    Ok(Json(ShowDto::from(&show)))
 }
 ```
+
+> **Así evolucionó.** En este capítulo los *handlers* leían directamente un `Arc<RwLock<Catalog>>`. En el capítulo 11 el catálogo pasó a PostgreSQL y los *handlers* se volvieron genéricos sobre un repositorio asíncrono (`R: CatalogRepository`); el código de este capítulo ya muestra esa versión. Para leerlo ahora basta con pensar en `state.repo` como «el catálogo» y en `.await` como «espera a que conteste».
 
 - **`State(state)`** es un patrón: desestructura el extractor en el propio parámetro.
 - **`Path<ShowId>`** extrae `{id}` de la ruta y lo deserializa con serde. Como `ShowId` es un *newtype* de `Uuid` (capítulo 05), un id mal formado ni siquiera llega al *handler*.
@@ -64,12 +66,12 @@ async fn show_detail(
 
 ## Estado compartido
 
-[`AppState`](../../services/catalog/src/state.rs#L8-L17 "pub struct AppState") lleva el catálogo y el reloj:
+[`AppState`](../../services/catalog/src/state.rs#L9-L21 "pub struct AppState") lleva el catálogo y el reloj:
 
 ```rust
 #[derive(Clone)]
-pub struct AppState {
-    pub catalog: SharedCatalog,     // Arc<RwLock<Catalog>>, del capítulo 08
+pub struct AppState<R> {
+    pub repo: R,                    // en este capítulo, el Arc<RwLock<Catalog>> del capítulo 08
     pub clock: Arc<dyn Clock>,
 }
 ```
@@ -78,7 +80,7 @@ Axum lo **clona en cada petición**, así que debe ser barato de clonar: dos `Ar
 
 `Arc<dyn Clock>` funciona como *trait object* porque `Clock` no tiene métodos asíncronos, a diferencia de `PaymentGateway` en el capítulo 09. En producción es [`SystemClock`](../../crates/domain/src/clock.rs#L18-L28 "pub struct SystemClock .. impl Clock for SystemClock"); en los tests, un `ManualClock` parado el 1 de enero de 2027.
 
-**¿`std::sync::RwLock` o `tokio::sync::RwLock`?** El plan original usaba el de Tokio. Aquí basta el estándar: los *handlers* toman el cerrojo, hacen trabajo en memoria y lo sueltan, sin ningún `.await` en medio. Si un día un *handler* necesitara esperar algo con el cerrojo tomado, el compilador lo impediría (el guardia estándar no es `Send`, capítulo 09) y habría que cambiar de cerrojo o, mejor, de diseño. Las funciones auxiliares [`read` y `write`](../../services/catalog/src/api.rs#L149-L159 "fn read(state .. fn poisoned") convierten un cerrojo envenenado en un error 500.
+**¿`std::sync::RwLock` o `tokio::sync::RwLock`?** El plan original usaba el de Tokio. Aquí basta el estándar: los *handlers* toman el cerrojo, hacen trabajo en memoria y lo sueltan, sin ningún `.await` en medio. Si un día un *handler* necesitara esperar algo con el cerrojo tomado, el compilador lo impediría (el guardia estándar no es `Send`, capítulo 09) y habría que cambiar de cerrojo o, mejor, de diseño. El repositorio en memoria convierte un cerrojo envenenado en un error, que la API traduce a 500 ([`read` y `poisoned`](../../services/catalog/src/repository/memory.rs#L28-L76 "fn read(&self) .. fn poisoned")).
 
 ### Una *feature* para el reloj
 
@@ -97,7 +99,7 @@ El código marcado con `#[cfg(feature = "system-clock")]` solo se compila si alg
 
 ## Errores como respuestas
 
-[`ApiError`](../../services/catalog/src/error.rs#L15-L31 "pub enum ApiError") reúne todos los fallos y [`IntoResponse`](../../services/catalog/src/error.rs#L33-L46 "impl IntoResponse for ApiError") decide el código HTTP en un único sitio:
+[`ApiError`](../../services/catalog/src/error.rs#L16-L32 "pub enum ApiError") reúne todos los fallos y [`IntoResponse`](../../services/catalog/src/error.rs#L34-L47 "impl IntoResponse for ApiError") decide el código HTTP en un único sitio:
 
 | Variante | Código | Cuándo |
 |----------|--------|--------|
@@ -127,7 +129,7 @@ La búsqueda reutiliza el parser del capítulo 08: [`SearchParams::filter`](../.
 
 ## Capas de Tower
 
-[`app`](../../services/catalog/src/api.rs#L41-L69 "pub fn app") envuelve las rutas en *middleware*:
+[`app`](../../services/catalog/src/api.rs#L43-L71 "pub fn app") envuelve las rutas en *middleware*:
 
 ```rust
 router(state)
@@ -148,7 +150,7 @@ INFO request{method=GET uri=/shows/5b0f…0099 correlation_id=demo-42}: tower_ht
 
 ## Tests sin red
 
-Un `Router` es un `Service`, así que se le puede enviar una petición directamente con `oneshot`, sin puerto ni red ([`send`](../../services/catalog/tests/api.rs#L29-L38 "async fn send")):
+Un `Router` es un `Service`, así que se le puede enviar una petición directamente con `oneshot`, sin puerto ni red ([`send`](../../services/catalog/tests/api.rs#L32-L41 "async fn send")):
 
 ```rust
 let response = app.oneshot(Request::get("/health").body(Body::empty())?).await?;
@@ -157,11 +159,11 @@ assert_eq!(response.status(), StatusCode::OK);
 
 Los [tests de la API](../../services/catalog/tests/api.rs) cubren lista vacía, filtros, la sintaxis de búsqueda, páginas, detalle existente e inexistente, sesiones, creación válida e inválida, JSON roto y el identificador de correlación. Se ejecutan en milisegundos y en paralelo, porque cada uno construye su propio estado.
 
-[`create_then_find`](../../services/catalog/tests/api.rs#L164-L180 "async fn create_then_find") clona el `Router` para enviar dos peticiones: los clones comparten el mismo `AppState`, así que el espectáculo publicado en la primera aparece en la segunda.
+[`create_then_find`](../../services/catalog/tests/api.rs#L167-L183 "async fn create_then_find") clona el `Router` para enviar dos peticiones: los clones comparten el mismo `AppState`, así que el espectáculo publicado en la primera aparece en la segunda.
 
 ## Arranque y apagado ordenado
 
-[`main`](../../services/catalog/src/main.rs#L18-L53 "async fn main()") carga el catálogo de `data/seed.json`, abre el puerto y sirve hasta recibir una señal:
+[`main`](../../services/catalog/src/main.rs#L23-L54 "async fn main()") carga el catálogo de `data/seed.json` (desde el capítulo 11, en PostgreSQL si hay `DATABASE_URL`), abre el puerto y sirve hasta recibir una señal:
 
 ```rust
 axum::serve(listener, app(state))
@@ -169,7 +171,7 @@ axum::serve(listener, app(state))
     .await?;
 ```
 
-[`shutdown_signal`](../../services/catalog/src/main.rs#L55-L84 "async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`); en el capítulo 16 se centralizará.
+[`shutdown_signal`](../../services/catalog/src/main.rs#L104-L133 "async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`); en el capítulo 16 se centralizará.
 
 ```bash
 cargo run -p taquilla-catalog
@@ -193,7 +195,7 @@ Experimentos:
 1. Añade `GET /cities` que devuelva `Catalog::cities()` y su test. ¿Cuánto tardas?
 2. Cambia el orden de las capas `SetRequestIdLayer` y `TraceLayer`. ¿Qué identificador aparece ahora en el log?
 3. Quita el `Result<..., PathRejection>` de `show_detail` y pide `/shows/no-es-un-uuid`. ¿Qué formato tiene el error?
-4. Mantén el guardia de `read(&state)` durante un `tokio::time::sleep(...).await` en un *handler* y lee el error de compilación.
+4. Convierte `MemoryRepository::find` en una `async fn` que mantenga el guardia de `self.read()` durante un `tokio::time::sleep(...).await`, y lee el error de compilación.
 
 ## Comprueba lo que sabes
 
@@ -254,4 +256,4 @@ Experimentos:
 
 ---
 
-Anterior: [09 · Async con Tokio](09-async-tokio.md) · [Índice](README.md) · Siguiente: 11 · Persistencia con SQLx
+Anterior: [09 · Async con Tokio](09-async-tokio.md) · [Índice](README.md) · Siguiente: [11 · Persistencia con SQLx](11-persistencia-sqlx.md)

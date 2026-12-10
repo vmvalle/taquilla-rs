@@ -42,7 +42,7 @@ pub use error::{
 };
 pub use ids::{BookingId, SessionId, ShowId};
 pub use money::Money;
-pub use repository::{InMemoryShowRepository, PublishError, ShowRepository, publish};
+pub use repository::{InMemoryShowRepository, PublishError, ShowRepository, publish, validate};
 
 /// Returns the human-readable version of the platform.
 ///

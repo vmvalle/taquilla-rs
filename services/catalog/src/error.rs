@@ -11,6 +11,7 @@ use taquilla_domain::query::QueryError;
 use thiserror::Error;
 
 use crate::dto::InvalidShow;
+use crate::repository::RepoError;
 
 /// Why a request failed.
 #[derive(Debug, Error)]
@@ -80,6 +81,18 @@ impl From<PublishError> for ApiError {
         match error {
             PublishError::AlreadyExists(_) => Self::Internal(error.into()),
             PublishError::EmptyTitle | PublishError::EmptyCity => Self::Invalid(error.to_string()),
+        }
+    }
+}
+
+impl From<RepoError> for ApiError {
+    fn from(error: RepoError) -> Self {
+        match error {
+            RepoError::Publish(error) => error.into(),
+            RepoError::Unsupported(_) => Self::Invalid(error.to_string()),
+            RepoError::Database(_) | RepoError::CorruptRow(_) | RepoError::Poisoned => {
+                Self::Internal(error.into())
+            }
         }
     }
 }

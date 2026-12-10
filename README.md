@@ -14,7 +14,10 @@ Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada m�
 Requisitos: [`rustup`](https://rustup.rs) (el toolchain se instala solo gracias a `rust-toolchain.toml`).
 
 ```bash
-cargo run -p taquilla-catalog            # API REST del catálogo en http://localhost:3000
+cargo run -p taquilla-catalog            # API REST del catálogo en http://localhost:3000 (en memoria)
+docker compose up -d postgres            # PostgreSQL para desarrollo
+DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-catalog
+cargo test -p taquilla-catalog --test postgres -- --ignored   # tests contra PostgreSQL (con DATABASE_URL)
 cargo run -p taquilla-payments           # cobros simulados con apagado ordenado (Ctrl+C)
 cargo test --workspace                   # tests unitarios, de integración y doctests
 cargo fmt --all --check                  # formato
@@ -28,8 +31,10 @@ cargo run -p course-site -- build        # genera la web en site-dist/
 ```
 Cargo.toml            workspace (versiones, lints y perfiles centralizados)
 crates/domain/        tipos y reglas de negocio puras, sin I/O
-services/catalog/     servicio de catálogo: API REST con Axum
+services/catalog/     servicio de catálogo: API REST con Axum sobre PostgreSQL (SQLx)
 services/payments/    servicio de pagos: cola de cobros y expiración de reservas
+migrations/           esquema SQL versionado (sqlx migrate)
+.sqlx/                metadatos de las consultas para compilar sin base de datos
 tools/course-site/    genera la web del curso y verifica sus enlaces
 docs/curso/           capítulos del curso (español)
 docs/plan/            plan de estudio original

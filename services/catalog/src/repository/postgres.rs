@@ -1,0 +1,295 @@
+//! The catalog in PostgreSQL, through `SQLx`.
+//!
+//! Every query is written in SQL and checked against the schema **at
+//! compile time** by `query!`/`query_as!`: a misspelt column or a wrong type
+//! does not compile. Without a database at hand (CI), the macros read the
+//! metadata saved by `cargo sqlx prepare` in `.sqlx/`.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use sqlx::PgPool;
+use sqlx::migrate::Migrator;
+use sqlx::types::Json;
+use taquilla_domain::catalog::Filter;
+use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
+use taquilla_domain::{PublishError, SessionId, ShowId, validate};
+use uuid::Uuid;
+
+use super::{CatalogRepository, Found, RepoError};
+
+/// The SQL migrations of `migrations/`, embedded in the binary at compile
+/// time. `MIGRATOR.run(&pool)` applies the pending ones at startup, like
+/// Flyway; applied ones are recorded in `_sqlx_migrations`.
+pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+
+/// The catalog stored in PostgreSQL. `PgPool` is already an `Arc` inside,
+/// so cloning the repository shares the same pool.
+#[derive(Debug, Clone)]
+pub struct PgRepository {
+    pool: PgPool,
+}
+
+impl PgRepository {
+    /// A repository over a connection pool.
+    #[must_use]
+    pub const fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    /// The pool, for health checks and tests.
+    #[must_use]
+    pub const fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// Loads the sessions of every show in **one** query (`= any($1)`)
+    /// instead of one query per show: the N+1 problem of a lazy JPA
+    /// collection, avoided by hand.
+    async fn with_sessions(&self, rows: Vec<ShowRow>) -> Result<Vec<Show>, RepoError> {
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+        let sessions = sqlx::query_as!(
+            SessionRow,
+            r#"select id, show_id, starts_at, layout as "layout: Json<Capacity>", capacity
+               from sessions
+               where show_id = any($1)
+               order by starts_at, id"#,
+            &ids
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut shows = rows
+            .into_iter()
+            .map(Show::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        let position: HashMap<Uuid, usize> = ids
+            .iter()
+            .enumerate()
+            .map(|(index, &id)| (id, index))
+            .collect();
+        for row in sessions {
+            if let Some(show) = position.get(&row.show_id).and_then(|&i| shows.get_mut(i)) {
+                show.sessions.push(Session::try_from(row)?);
+            }
+        }
+        Ok(shows)
+    }
+}
+
+impl CatalogRepository for PgRepository {
+    async fn search(
+        &self,
+        filter: &Filter,
+        number: usize,
+        size: usize,
+    ) -> Result<Found, RepoError> {
+        // The same normalization as the in-memory catalog, compared with the
+        // lowercased `*_key` columns written by `publish`.
+        let Filter { kind, city, text } = filter.normalized();
+        let kind = kind.map(ShowKind::as_str);
+        let limit = i64::try_from(size).unwrap_or(i64::MAX);
+        let offset = i64::try_from(number.saturating_mul(size)).unwrap_or(i64::MAX);
+
+        // `$1::text is null or ..`: an absent criterion matches everything,
+        // so one statement serves every combination of filters.
+        let count = sqlx::query_scalar!(
+            r#"select count(*) as "total!"
+               from shows
+               where ($1::text is null or kind = $1)
+                 and ($2::text is null or city_key = $2)
+                 and ($3::text is null or strpos(title_key, $3) > 0)"#,
+            kind,
+            city,
+            text,
+        )
+        .fetch_one(&self.pool);
+        let rows = sqlx::query_as!(
+            ShowRow,
+            r#"select id, title, kind, city, venue, description
+               from shows
+               where ($1::text is null or kind = $1)
+                 and ($2::text is null or city_key = $2)
+                 and ($3::text is null or strpos(title_key, $3) > 0)
+               order by seq
+               limit $4 offset $5"#,
+            kind,
+            city,
+            text,
+            limit,
+            offset,
+        )
+        .fetch_all(&self.pool);
+
+        // Both queries at once, on two connections of the pool.
+        let (total, rows) = tokio::try_join!(count, rows)?;
+        Ok(Found {
+            shows: self.with_sessions(rows).await?,
+            total: usize::try_from(total).unwrap_or(usize::MAX),
+        })
+    }
+
+    async fn find(&self, id: ShowId) -> Result<Option<Show>, RepoError> {
+        let row = sqlx::query_as!(
+            ShowRow,
+            "select id, title, kind, city, venue, description from shows where id = $1",
+            id.as_uuid()
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        Ok(self.with_sessions(vec![row]).await?.pop())
+    }
+
+    async fn publish(&self, show: Show) -> Result<(), RepoError> {
+        validate(&show)?;
+        let sessions = SessionColumns::of(&show.sessions)?;
+
+        // `begin` opens the transaction. If anything below returns early
+        // with `?`, `tx` is dropped without `commit` and SQLx rolls back: the
+        // show is never stored without its sessions.
+        let mut tx = self.pool.begin().await?;
+
+        // `on conflict do nothing` turns a duplicate id into "0 rows", which
+        // reads better than decoding the unique-violation error code.
+        let inserted = sqlx::query!(
+            "insert into shows (id, title, kind, city, venue, description, title_key, city_key)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)
+             on conflict (id) do nothing",
+            show.id.as_uuid(),
+            show.title,
+            show.kind.as_str(),
+            show.city,
+            show.venue,
+            show.description,
+            show.title.to_lowercase(),
+            show.city.to_lowercase(),
+        )
+        // `&mut *tx`: the query runs on the transaction's connection. `tx`
+        // derefs to that connection; `&mut *` reborrows it for this call.
+        .execute(&mut *tx)
+        .await?;
+        if inserted.rows_affected() == 0 {
+            return Err(PublishError::AlreadyExists(show.id).into());
+        }
+
+        // Every session in one statement: `unnest` turns the parallel arrays
+        // into rows.
+        sqlx::query!(
+            "insert into sessions (id, show_id, starts_at, layout, capacity)
+             select id, $1, starts_at, layout, capacity
+             from unnest($2::uuid[], $3::timestamptz[], $4::jsonb[], $5::int4[])
+                  as s (id, starts_at, layout, capacity)",
+            show.id.as_uuid(),
+            &sessions.ids,
+            &sessions.starts_at,
+            &sessions.layouts,
+            &sessions.capacities,
+        )
+        .execute(&mut *tx)
+        .await?;
+
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// A row of `shows`, exactly as the database returns it. It is converted to
+/// the domain with `TryFrom`, which checks what SQL cannot express.
+#[derive(Debug)]
+struct ShowRow {
+    id: Uuid,
+    title: String,
+    kind: String,
+    city: String,
+    venue: String,
+    description: Option<String>,
+}
+
+impl TryFrom<ShowRow> for Show {
+    type Error = RepoError;
+
+    fn try_from(row: ShowRow) -> Result<Self, Self::Error> {
+        let kind = row
+            .kind
+            .parse()
+            .map_err(|error| RepoError::CorruptRow(format!("show {}: {error}", row.id)))?;
+        Ok(Self {
+            id: ShowId::from_uuid(row.id),
+            title: row.title,
+            kind,
+            city: row.city,
+            venue: row.venue,
+            description: row.description,
+            sessions: Vec::new(),
+        })
+    }
+}
+
+/// A row of `sessions`. `layout` arrives as JSON and serde turns it into a
+/// [`Capacity`]; `capacity` is the stored total, checked against it.
+#[derive(Debug)]
+struct SessionRow {
+    id: Uuid,
+    show_id: Uuid,
+    starts_at: DateTime<Utc>,
+    layout: Json<Capacity>,
+    capacity: i32,
+}
+
+impl TryFrom<SessionRow> for Session {
+    type Error = RepoError;
+
+    fn try_from(row: SessionRow) -> Result<Self, Self::Error> {
+        let Json(capacity) = row.layout;
+        if u32::try_from(row.capacity).ok() != Some(capacity.total()) {
+            return Err(RepoError::CorruptRow(format!(
+                "session {}: capacity {} does not match its layout ({})",
+                row.id,
+                row.capacity,
+                capacity.total()
+            )));
+        }
+        Ok(Self {
+            id: SessionId::from_uuid(row.id),
+            starts_at: row.starts_at,
+            capacity,
+        })
+    }
+}
+
+/// The sessions of a show as column arrays, for the `unnest` insert.
+struct SessionColumns {
+    ids: Vec<Uuid>,
+    starts_at: Vec<DateTime<Utc>>,
+    layouts: Vec<serde_json::Value>,
+    capacities: Vec<i32>,
+}
+
+impl SessionColumns {
+    fn of(sessions: &[Session]) -> Result<Self, RepoError> {
+        let mut columns = Self {
+            ids: Vec::with_capacity(sessions.len()),
+            starts_at: Vec::with_capacity(sessions.len()),
+            layouts: Vec::with_capacity(sessions.len()),
+            capacities: Vec::with_capacity(sessions.len()),
+        };
+        for session in sessions {
+            let layout = serde_json::to_value(&session.capacity)
+                .map_err(|error| RepoError::Unsupported(error.to_string()))?;
+            let capacity = i32::try_from(session.capacity.total()).map_err(|_| {
+                RepoError::Unsupported(format!("session {} has too many places", session.id))
+            })?;
+            columns.ids.push(*session.id.as_uuid());
+            columns.starts_at.push(session.starts_at);
+            columns.layouts.push(layout);
+            columns.capacities.push(capacity);
+        }
+        Ok(columns)
+    }
+}

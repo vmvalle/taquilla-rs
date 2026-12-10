@@ -1,0 +1,25 @@
+# Local infrastructure for development and tests.
+#
+#   docker compose up -d postgres
+#   cp .env.example .env
+#
+# Module 14 adds NATS and module 16 the services themselves.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: taquilla
+      POSTGRES_PASSWORD: taquilla
+      POSTGRES_DB: taquilla
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taquilla -d taquilla"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:

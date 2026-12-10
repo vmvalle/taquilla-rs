@@ -30,6 +30,30 @@ pub struct Filter {
     pub text: Option<String>,
 }
 
+impl Filter {
+    /// The criteria as the search compares them: trimmed and lowercased,
+    /// with blank texts turned into `None`.
+    ///
+    /// Every storage applies this same rule, so the in-memory catalog and
+    /// the PostgreSQL repository of module 11 find exactly the same shows.
+    ///
+    /// ```
+    /// use taquilla_domain::catalog::Filter;
+    ///
+    /// let filter = Filter { city: Some(" MADRID ".into()), text: Some("  ".into()), kind: None };
+    /// assert_eq!(filter.normalized().city.as_deref(), Some("madrid"));
+    /// assert_eq!(filter.normalized().text, None);
+    /// ```
+    #[must_use]
+    pub fn normalized(&self) -> Self {
+        Self {
+            kind: self.kind,
+            city: self.city.as_deref().and_then(search_key),
+            text: self.text.as_deref().and_then(search_key),
+        }
+    }
+}
+
 /// Why a catalog could not be loaded.
 #[derive(Debug, Error)]
 pub enum CatalogError {
@@ -145,9 +169,7 @@ impl Catalog {
     /// caller may drop the filter while still iterating. Chapter 08 explains
     /// lifetimes in detail.
     pub fn search(&self, filter: &Filter) -> impl Iterator<Item = &Show> + use<'_> {
-        let kind = filter.kind;
-        let city = filter.city.as_deref().and_then(search_key);
-        let text = filter.text.as_deref().and_then(search_key);
+        let Filter { kind, city, text } = filter.normalized();
 
         self.shows
             .iter()

@@ -9,7 +9,7 @@ use axum::http::{Request, StatusCode, header};
 use chrono::{TimeZone, Utc};
 use serde_json::{Value, json};
 use taquilla_catalog::api::CORRELATION_ID;
-use taquilla_catalog::{AppState, app};
+use taquilla_catalog::{AppState, MemoryRepository, app};
 use taquilla_domain::catalog::Catalog;
 use taquilla_domain::clock::ManualClock;
 use tower::ServiceExt;
@@ -23,7 +23,10 @@ fn seeded() -> Router {
 
 fn with_catalog(catalog: Catalog) -> Router {
     let clock = ManualClock::new(Utc.with_ymd_and_hms(2027, 1, 1, 0, 0, 0).unwrap());
-    app(AppState::new(catalog, Arc::new(clock)))
+    app(AppState::new(
+        MemoryRepository::new(catalog),
+        Arc::new(clock),
+    ))
 }
 
 /// Sends one request and returns the status, the headers and the JSON body.

@@ -69,6 +69,20 @@ pub enum PublishError {
     AlreadyExists(ShowId),
 }
 
+/// Checks the rules every published show must follow, whatever the storage.
+///
+/// # Errors
+/// [`PublishError::EmptyTitle`] or [`PublishError::EmptyCity`].
+pub fn validate(show: &Show) -> Result<(), PublishError> {
+    if show.title.trim().is_empty() {
+        return Err(PublishError::EmptyTitle);
+    }
+    if show.city.trim().is_empty() {
+        return Err(PublishError::EmptyCity);
+    }
+    Ok(())
+}
+
 /// Validates and stores a show in any repository.
 ///
 /// Generic over `R`: there is one compiled copy per repository type and the
@@ -78,12 +92,7 @@ pub enum PublishError {
 /// # Errors
 /// [`PublishError`] if the show is invalid or the id is taken.
 pub fn publish<R: ShowRepository>(repo: &mut R, show: Show) -> Result<(), PublishError> {
-    if show.title.trim().is_empty() {
-        return Err(PublishError::EmptyTitle);
-    }
-    if show.city.trim().is_empty() {
-        return Err(PublishError::EmptyCity);
-    }
+    validate(&show)?;
     // `ShowId` is `Copy`: keep it for the error before `show` moves away.
     let id = show.id;
     if repo.insert(show) {
