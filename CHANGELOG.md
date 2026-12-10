@@ -2,6 +2,12 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
+## Sin publicar
+
+| Cambio | PR | Qué cambia |
+|--------|----|-----------|
+| Guías de operación | #33 | Carpeta `docs/guia` con seis guías comprobadas comando a comando: puesta en marcha desde cero, arrancar los servicios, ejecutar las pruebas, pruebas de carga (apertura de venta con la saga completa), monitorización y rendimiento (logs, Prometheus, Jaeger, NATS, PostgreSQL, *flamegraphs*) y referencia rápida. El README pasa a ser un mapa. La web publica las guías en un grupo propio y `opening.py` acepta `--session` |
+
 ## 1.4.0 · 10 de diciembre de 2026
 
 | Cambio | PR | Qué cambia |
