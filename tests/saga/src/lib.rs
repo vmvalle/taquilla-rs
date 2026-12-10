@@ -33,10 +33,14 @@ pub fn start() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap()
 }
 
-/// Publishes a cinema show with one session of `capacity` places at 9 €.
+/// Publishes a cinema show with one session of `capacity` places at 9 €,
+/// and delivers the catalog's `ShowPublished` to booking, which stocks the
+/// session: nothing can be sold before that.
+///
+/// Call it before selling anything: it relays the whole outbox.
 ///
 /// # Panics
-/// If the catalog refuses it.
+/// If the catalog refuses it, or the outbox held other events.
 pub async fn session(pool: &PgPool, capacity: u32) -> SessionId {
     let session = SessionId::from(Uuid::new_v4());
     let show = Show {
@@ -54,6 +58,21 @@ pub async fn session(pool: &PgPool, capacity: u32) -> SessionId {
         }],
     };
     PgRepository::new(pool.clone()).publish(show).await.unwrap();
+
+    let bus = Collector::default();
+    publish_pending(pool, &bus, 1_000).await.unwrap();
+    let booking = BookingHandler::new(Arc::new(ManualClock::new(start())));
+    for message in bus.0.into_inner().unwrap_or_else(PoisonError::into_inner) {
+        let envelope: Envelope<DomainEvent> = serde_json::from_slice(&message.payload).unwrap();
+        assert!(
+            matches!(envelope.data, DomainEvent::ShowPublished { .. }),
+            "publish the sessions before selling: {} would be lost",
+            message.subject
+        );
+        process(pool, taquilla_booking::saga::CONSUMER, &envelope, &booking)
+            .await
+            .unwrap();
+    }
     session
 }
 
@@ -278,15 +297,15 @@ pub async fn violations(pool: &PgPool) -> Vec<String> {
     let checks = [
         (
             "more tickets than places",
-            "select s.id::text from sessions s
-               join tickets t on t.session_id = s.id
-              group by s.id, s.capacity having count(*) > s.capacity",
+            "select i.session_id::text from inventory i
+               join tickets t on t.session_id = i.session_id
+              group by i.session_id, i.capacity having count(*) > i.capacity",
         ),
         (
             "sold does not match the live bookings",
-            "select s.id::text from sessions s
-               left join bookings b on b.session_id = s.id and b.status in ('pending', 'paid', 'issued')
-              group by s.id, s.sold having s.sold <> coalesce(sum(b.quantity), 0)",
+            "select i.session_id::text from inventory i
+               left join bookings b on b.session_id = i.session_id and b.status in ('pending', 'paid', 'issued')
+              group by i.session_id, i.sold having i.sold <> coalesce(sum(b.quantity), 0)",
         ),
         (
             "wrong number of tickets",

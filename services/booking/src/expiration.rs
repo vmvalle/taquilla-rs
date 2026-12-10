@@ -43,7 +43,7 @@ pub async fn release_expired(
     batch: i64,
 ) -> Result<Released, BookingError> {
     // Data-modifying CTEs: `expired` changes `bookings`, `restored` changes
-    // `sessions`, and the final `select` reports. All in one statement, so
+    // `inventory`, and the final `select` reports. All in one statement, so
     // in one atomic change.
     let mut tx = pool.begin().await.map_err(storage)?;
     let rows = sqlx::query!(
@@ -62,13 +62,13 @@ pub async fn release_expired(
                  from expired
                 group by session_id
            ), restored as (
-               update sessions s
-                  set sold = s.sold - r.places
+               update inventory i
+                  set sold = i.sold - r.places
                  from released r
-                where s.id = r.session_id
-            returning s.id, s.capacity, s.sold, r.places
+                where i.session_id = r.session_id
+            returning i.session_id, i.capacity, i.sold, r.places
            )
-           select id as "session!", capacity as "capacity!", sold as "sold!", places as "places!",
+           select session_id as "session!", capacity as "capacity!", sold as "sold!", places as "places!",
                   (select array_agg(id) from expired) as "expired!: Vec<Uuid>"
              from restored"#,
         now,

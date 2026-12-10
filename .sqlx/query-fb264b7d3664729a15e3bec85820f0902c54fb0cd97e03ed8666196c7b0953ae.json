@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.capacity, s.sold, s.price_cents, sh.kind\n           from sessions s join shows sh on sh.id = s.show_id\n          where s.id = $1\n            for update of s",
+  "query": "update inventory\n              set sold = sold + $2\n            where session_id = $1 and sold + $2 <= capacity\n        returning capacity, sold - $2 as \"sold_before!\", price_cents, kind",
   "describe": {
     "columns": [
       {
@@ -9,21 +9,16 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "capacity"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "sold",
+        "name": "sold_before!",
         "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "sold"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 2,
@@ -31,7 +26,7 @@
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "price_cents"
           }
         }
@@ -42,7 +37,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "shows",
+            "table": "inventory",
             "name": "kind"
           }
         }
@@ -50,15 +45,16 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int4"
       ]
     },
     "nullable": [
       false,
-      false,
+      null,
       false,
       false
     ]
   },
-  "hash": "21e74f9f50565fe03c96f667bd4be5c955eb15dedd1831235792b376d4936354"
+  "hash": "fb264b7d3664729a15e3bec85820f0902c54fb0cd97e03ed8666196c7b0953ae"
 }

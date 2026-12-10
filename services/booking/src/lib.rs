@@ -6,10 +6,15 @@
 //! with data design and transactions, in [`store`], with three strategies
 //! to compare ([`Strategy`]). [`quota`] shows the same problem in memory with
 //! atomics.
+//!
+//! Booking keeps its own [`inventory`] of each session (capacity, places
+//! sold, price), filled from the catalog's `ShowPublished` events: it never
+//! reads or writes the catalog's tables.
 
 pub mod expiration;
 pub mod feed;
 pub mod grpc;
+pub mod inventory;
 pub mod quota;
 pub mod saga;
 pub mod store;

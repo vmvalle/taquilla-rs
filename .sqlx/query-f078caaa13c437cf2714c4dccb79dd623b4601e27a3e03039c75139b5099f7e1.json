@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "update sessions set sold = sold - $2 where id = $1 returning capacity, sold",
+  "query": "update inventory set sold = sold - $2 where session_id = $1 returning capacity, sold",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "capacity"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "sold"
           }
         }
@@ -37,5 +37,5 @@
       false
     ]
   },
-  "hash": "5c736aae672799479f1d2e717a992782e31a6fadae04adf9c9d5ca7f28903704"
+  "hash": "f078caaa13c437cf2714c4dccb79dd623b4601e27a3e03039c75139b5099f7e1"
 }

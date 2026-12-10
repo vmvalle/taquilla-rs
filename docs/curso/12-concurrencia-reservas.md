@@ -85,7 +85,7 @@ sequenceDiagram
     participant P as PostgreSQL
     C->>B: reserve(sesión, 2, clave)
     B->>P: begin
-    B->>P: update sessions ... where sold + 2 <= capacity
+    B->>P: update inventory ... where sold + 2 <= capacity
     P-->>B: capacity, sold_before, price, kind
     B->>B: calculate_total (política del cap. 05)
     B->>P: insert into bookings ... on conflict (idempotency_key) do nothing
@@ -95,7 +95,7 @@ sequenceDiagram
 
 Si cualquier paso falla, el `?` sale de la función, `tx` se suelta sin `commit` y la base deshace todo (capítulo 11): nunca quedan plazas tomadas sin reserva.
 
-Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L779-L788 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
+Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L778-L787 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
 
 ## Tres estrategias
 
@@ -103,47 +103,48 @@ Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/do
 
 ### A · Actualización condicional
 
-[`take_atomic`](../../services/booking/src/store.rs#L627-L661 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
+[`take_atomic`](../../services/booking/src/store.rs#L627-L660 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
 
 ```sql
-update sessions s
-   set sold = s.sold + $2
-  from shows sh
- where s.id = $1 and sh.id = s.show_id and s.sold + $2 <= s.capacity
-returning s.capacity, s.sold - $2 as "sold_before!", s.price_cents, sh.kind
+update inventory
+   set sold = sold + $2
+ where session_id = $1 and sold + $2 <= capacity
+returning capacity, sold - $2 as "sold_before!", price_cents, kind
 ```
+
+`inventory` es la tabla de booking con una fila por sesión: aforo, plazas vendidas, precio base y tipo de espectáculo (para la política de precio). Al final del capítulo se explica de dónde salen sus filas.
 
 ¿Por qué no hay sobreventa sin un bloqueo explícito? PostgreSQL bloquea la fila mientras la actualiza. Una segunda transacción que quiere actualizar la misma fila **espera**. Cuando la primera confirma, la segunda **vuelve a evaluar el `where` contra la fila ya confirmada** (en el nivel de aislamiento por defecto, *read committed*). Si `sold` ya no deja sitio, la fila no cumple la condición y el `update` no afecta a ninguna. Es el mismo «comprobar y actuar en un paso» que `try_update`, hecho por la base.
 
-Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L757-L770 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
+Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L756-L769 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
 
 ### B · Bloqueo pesimista
 
-[`take_pessimistic`](../../services/booking/src/store.rs#L663-L703 "async fn take_pessimistic") bloquea la fila al leerla:
+[`take_pessimistic`](../../services/booking/src/store.rs#L662-L702 "async fn take_pessimistic") bloquea la fila al leerla:
 
 ```sql
-select s.capacity, s.sold, s.price_cents, sh.kind
-  from sessions s join shows sh on sh.id = s.show_id
- where s.id = $1
-   for update of s
+select capacity, sold, price_cents, kind
+  from inventory
+ where session_id = $1
+   for update
 ```
 
-Las demás reservas de la sesión esperan en cola hasta el `commit`. Rust puede leer, decidir y escribir con calma, pero el bloqueo dura dos viajes a la base en lugar de uno. `for update of s` bloquea solo la sesión, no el espectáculo.
+Las demás reservas de la sesión esperan en cola hasta el `commit`. Rust puede leer, decidir y escribir con calma, pero el bloqueo dura dos viajes a la base en lugar de uno. `for update` bloquea solo la fila de esa sesión: las demás sesiones se siguen vendiendo en paralelo.
 
 ### C · Bloqueo optimista
 
-[`take_optimistic`](../../services/booking/src/store.rs#L705-L755 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
+[`take_optimistic`](../../services/booking/src/store.rs#L704-L754 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
 
 ```sql
-update sessions set sold = sold + $2, version = version + 1
- where id = $1 and version = $3
+update inventory set sold = sold + $2, version = version + 1
+ where session_id = $1 and version = $3
 ```
 
 Si otra transacción ganó, la versión ya no coincide, no se actualiza ninguna fila y se vuelve a leer, como mucho `max_retries` veces más. Es el `@Version` de JPA, pero con el bucle de reintentos a la vista. Si se agotan, la reserva falla con `Storage("session too busy...")`: **reintentar sin límite** es una de las trampas del módulo.
 
 ### Medidas
 
-El ejemplo [`strategies`](../../services/booking/examples/strategies.rs#L43-L71 "async fn main") lanza 4.000 compras con las tres estrategias, con y sin contención. Los resultados y cuándo elegir cada estrategia están en el anexo [Estrategias de reserva medidas](estrategias-reserva.md). En resumen: con una sola sesión muy disputada gana la A, la C acumula reintentos, y repartidas entre muchas sesiones las tres rinden igual. Taquilla usa la A por defecto.
+El ejemplo [`strategies`](../../services/booking/examples/strategies.rs#L45-L73 "async fn main") lanza 4.000 compras con las tres estrategias, con y sin contención. Los resultados y cuándo elegir cada estrategia están en el anexo [Estrategias de reserva medidas](estrategias-reserva.md). En resumen: con una sola sesión muy disputada gana la A, la C acumula reintentos, y repartidas entre muchas sesiones las tres rinden igual. Taquilla usa la A por defecto.
 
 ## Idempotencia
 
@@ -169,8 +170,8 @@ with expired as (
 ), released as (
     select session_id, sum(quantity)::int4 as places from expired group by session_id
 ), restored as (
-    update sessions s set sold = s.sold - r.places
-      from released r where s.id = r.session_id
+    update inventory i set sold = i.sold - r.places
+      from released r where i.session_id = r.session_id
  returning r.places
 )
 select (select count(*) from expired) as "bookings!",
@@ -210,6 +211,8 @@ Además: [idempotencia](../../services/booking/tests/concurrency.rs#L119-L137 "a
 - `Session` gana un **precio base** ([`price`](../../crates/domain/src/show.rs#L177-L192 "pub struct Session")), necesario para cobrar. La API del catálogo lo pide al crear sesiones y lo devuelve en `/shows/{id}/sessions`. En las sesiones por zonas es el precio más barato, el «desde» del cartel; elegir zona o butaca queda como ejercicio.
 - La columna llega con una migración nueva, [`0003_session_price.sql`](../../migrations/0003_session_price.sql#L5-L6 "alter table sessions"). No se edita la `0001`, porque las bases que ya la aplicaron no volverían a ejecutarla.
 - `BookingError` gana la variante `Storage`.
+
+> **Así evolucionó.** Hasta la versión 1.2.0 las plazas vendidas eran la columna `sold` de `sessions`, una tabla del catálogo, y las consultas unían `sessions` con `shows` para saber el tipo de espectáculo. Funcionaba, pero dos servicios escribían en la misma tabla. Ahora booking tiene su propia tabla `inventory` ([`0006_booking_inventory.sql`](../../migrations/0006_booking_inventory.sql#L8-L20 "create table inventory")), y las filas llegan con el evento `ShowPublished` del catálogo ([`inventory::stock`](../../services/booking/src/inventory.rs#L15-L59 "pub async fn stock"), capítulo 14). Los bloques de este capítulo ya muestran la versión con `inventory`; las tres estrategias no cambiaron.
 
 ## Pruébalo tú
 

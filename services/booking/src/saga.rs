@@ -1,7 +1,9 @@
-//! Booking's part in the sale saga: it reacts to payments and tickets.
+//! Booking's part in the sale saga: it reacts to the catalog, payments and
+//! tickets.
 //!
 //! | Event                | Action                                          |
 //! |----------------------|-------------------------------------------------|
+//! | `ShowPublished`      | adds its sessions to booking's own [`inventory`]                |
 //! | `PaymentConfirmed`   | pending → paid (`BookingPaid`), or a refund if it came too late |
 //! | `PaymentRejected`    | **compensation**: cancel and give the places back |
 //! | `TicketIssued`       | paid → issued                                   |
@@ -14,13 +16,15 @@ use taquilla_domain::clock::Clock;
 use taquilla_events::consumer::{Handler, HandlerError};
 use taquilla_events::{DomainEvent, Envelope};
 
+use crate::inventory;
 use crate::store::{Settlement, cancel_in, issue_in, settle_payment};
 
 /// Name of the durable consumer.
 pub const CONSUMER: &str = "booking";
 
 /// What booking listens to.
-pub const SUBJECTS: [&str; 3] = [
+pub const SUBJECTS: [&str; 4] = [
+    "taquilla.catalog.show_published",
     "taquilla.payments.payment_confirmed",
     "taquilla.payments.payment_rejected",
     "taquilla.tickets.ticket_issued",
@@ -53,6 +57,11 @@ impl BookingHandler {
         let now = self.clock.now();
         let correlation_id = envelope.correlation_id.clone();
         match &envelope.data {
+            DomainEvent::ShowPublished { show_id, sessions } => {
+                let added = inventory::stock(tx, sessions).await?;
+                tracing::info!(show = %show_id, added, "sessions in stock");
+                Ok(())
+            }
             DomainEvent::PaymentConfirmed { booking_id } => {
                 let settlement = settle_payment(tx, *booking_id, now, correlation_id).await?;
                 if settlement == Settlement::RefundRequested {
