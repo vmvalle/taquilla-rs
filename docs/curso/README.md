@@ -37,8 +37,9 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | # | Capítulo | Concepto de Rust | Pieza de Taquilla |
 |---|----------|------------------|-------------------|
 | 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, Cargo, workspaces, ediciones | esqueleto del repositorio |
+| 02 | [Ownership y borrowing](02-ownership-borrowing.md) | move, préstamos, slices | totales sin copias, pago por movimiento |
 
-Anexos: [Glosario español ↔ código](glosario.md).
+Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md).
 
 ## Convenciones
 

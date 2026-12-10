@@ -1,5 +1,8 @@
 //! Taquilla domain: pure types and business rules, without I/O.
 
+pub mod booking;
+pub mod text;
+
 /// Returns the human-readable version of the platform.
 ///
 /// The return type is `&'static str`: a borrowed string slice that lives for
@@ -12,6 +15,11 @@
 pub const fn version() -> &'static str {
     "taquilla 0.1"
 }
+
+/// Ownership mistakes made on purpose. Every snippet in this page is compiled
+/// by `cargo test` and must fail with the documented error code.
+#[doc = include_str!("../../../docs/curso/errores-ownership.md")]
+pub mod ownership_errors {}
 
 #[cfg(test)]
 mod tests {
