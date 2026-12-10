@@ -1,0 +1,15 @@
+[package]
+name = "taquilla-basics"
+description = "Rust fundamentals for chapter 00 of the course, shown with small box-office examples."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# No dependencies on purpose: everything in chapter 00 is the language and
+# its standard library.
+
+[lints]
+workspace = true

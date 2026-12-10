@@ -2,6 +2,13 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
+## 1.1.0 · 10 de diciembre de 2026
+
+| Cambio | PR | Qué añade |
+|--------|----|-----------|
+| m00 · Fundamentos del lenguaje | #21 | Capítulo 00 antes del 01: variables, tipos, funciones, control de flujo, texto, `struct` + `impl`, enums, `Option`, `Result` y traits, con el crate de práctica `taquilla-basics` y sus ejemplos comprobados en `cargo test` |
+| Anexo de arquitectura | #21 | Página que explica los seis microservicios, qué comparten en el monorepo y cómo se comunican: REST, gRPC, SSE, eventos en NATS JetStream, *outbox* y saga |
+
 ## 1.0.0 · 10 de diciembre de 2026
 
 Primera versión completa del curso: diecisiete módulos, seis servicios y la web en GitHub Pages.
