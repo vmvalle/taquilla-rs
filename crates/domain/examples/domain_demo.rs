@@ -3,9 +3,8 @@
 //! Run with `cargo run -p taquilla-domain --example domain_demo`.
 
 use chrono::{TimeZone, Utc};
-use taquilla_domain::ids::{SessionId, ShowId};
-use taquilla_domain::money::Money;
 use taquilla_domain::show::{Capacity, Seat, Session, Show, ShowKind, Zone};
+use taquilla_domain::{Money, SessionId, ShowId};
 use uuid::Uuid;
 
 fn main() {

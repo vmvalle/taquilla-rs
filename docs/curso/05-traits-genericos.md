@@ -87,7 +87,7 @@ fn main() {
 
 No hay `Mul<f64>` ni `Div`: si un tipo no debe dividirse, no se implementa, y la operación no compila. En Java no puedes sobrecargar operadores, así que acabas con `a.add(b)` y sin poder impedir `a.getValue() * 1.21`.
 
-El total de una reserva usa ahora [`total`](../../crates/domain/src/booking.rs#L17-L40 "pub fn total") con `try_fold`, que se detiene en el primer `None`:
+El total de una reserva usa ahora [`total`](../../crates/domain/src/booking.rs#L20-L43 "pub fn total") con `try_fold`, que se detiene en el primer `None`:
 
 ```rust
 lines.iter().try_fold(Money::ZERO, |acc, line| {
@@ -139,7 +139,7 @@ El compilador genera **una copia de la función por cada tipo** con el que se ll
 pub type Policies = HashMap<ShowKind, Box<dyn PricingPolicy + Send + Sync>>;
 ```
 
-`Box<dyn PricingPolicy>` es un puntero «gordo»: dirección del valor más dirección de su *vtable*. Permite guardar políticas de tipos distintos en el mismo mapa y elegir en ejecución según el tipo de espectáculo. [`calculate_total`](../../crates/domain/src/pricing.rs#L130-L149 "pub fn calculate_total") lo hace y detecta tres errores: tipo sin política, cantidad inválida y desbordamiento (las variantes nuevas [`NoPricingPolicy`](../../crates/domain/src/error.rs#L40-L41 "NoPricingPolicy(ShowKind)") y [`AmountOverflow`](../../crates/domain/src/error.rs#L43-L44 "AmountOverflow,") de `BookingError`).
+`Box<dyn PricingPolicy>` es un puntero «gordo»: dirección del valor más dirección de su *vtable*. Permite guardar políticas de tipos distintos en el mismo mapa y elegir en ejecución según el tipo de espectáculo. [`calculate_total`](../../crates/domain/src/pricing.rs#L130-L149 "pub fn calculate_total") lo hace y detecta tres errores: tipo sin política, cantidad inválida y desbordamiento (las variantes nuevas [`NoPricingPolicy`](../../crates/domain/src/error.rs#L51-L53 "NoPricingPolicy(ShowKind)") y [`AmountOverflow`](../../crates/domain/src/error.rs#L55-L57 "AmountOverflow,") de `BookingError`).
 
 ```compare
 --- java
@@ -171,7 +171,7 @@ Detalles que conviene entender:
 
 - [`insert`](../../crates/domain/src/repository.rs#L42-L51 "fn insert @2") usa la **API `entry`**: busca la clave una sola vez y decide si insertar. En Java harías `containsKey` + `put` (dos búsquedas) o `putIfAbsent`.
 - [`find`](../../crates/domain/src/repository.rs#L53-L55 "fn find @2") devuelve `Option<&Show>`: un préstamo del repositorio, sin copiar el espectáculo.
-- [`publish`](../../crates/domain/src/repository.rs#L69-L91 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
+- [`publish`](../../crates/domain/src/repository.rs#L72-L94 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
 
 ## La regla de coherencia
 

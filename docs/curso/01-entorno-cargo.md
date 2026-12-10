@@ -88,7 +88,7 @@ Tres secciones centralizan decisiones que en Maven repartirías entre el *parent
 
 1. [`[workspace.package]`](../../Cargo.toml#L5-L10 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
 2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L23 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
-3. [`[workspace.lints]`](../../Cargo.toml#L25-L29 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L31-L36 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L21-L22 "[lints]").
+3. [`[workspace.lints]`](../../Cargo.toml#L25-L29 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L31-L39 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L21-L22 "[lints]").
 
 > [!IMPORTANT]
 > **`unsafe_code = "forbid"`.** Rust tiene un subconjunto `unsafe` que permite desreferenciar punteros crudos o llamar a C, y en el que el compilador deja de comprobar ciertas garantías de memoria. Java no tiene nada comparable (lo más cercano sería `sun.misc.Unsafe`). Taquilla no lo necesita: todo el proyecto se escribe en Rust *seguro*, y el *lint* lo convierte en error de compilación.
@@ -99,7 +99,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 
 ## Perfiles de compilación
 
-`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L38-L44 "[profile.release]"):
+`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L41-L47 "[profile.release]"):
 
 | Opción | Efecto | Coste |
 |--------|--------|-------|
@@ -109,7 +109,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 | `panic = "abort"` | Un pánico termina el proceso sin desenrollar la pila | No se puede capturar un pánico |
 | `strip = true` | Elimina símbolos del binario | Trazas de fallo menos legibles |
 
-Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L46-L48 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
+Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L49-L51 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
 
 > [!IMPORTANT]
 > **No hay JIT ni calentamiento.** En Java, el rendimiento depende de lo que el JIT haya optimizado en ejecución. En Rust, todo se decide al compilar: el binario rinde igual en la primera petición que en la millonésima, y el perfil de compilación es tu principal palanca.
@@ -123,7 +123,7 @@ Una **edición** (2015, 2018, 2021, 2024) es un conjunto de reglas de sintaxis q
 
 ## Tu primer código
 
-El dominio expone [`version()`](../../crates/domain/src/lib.rs#L14-L25 "pub const fn version"):
+El dominio expone [`version()`](../../crates/domain/src/lib.rs#L45-L56 "pub const fn version"):
 
 ```rust
 pub const fn version() -> &'static str {
@@ -178,7 +178,7 @@ Observa también `{titulo}`: desde Rust 2021 la macro puede capturar variables p
 
 La función `version` tiene dos tests:
 
-- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L32-L40 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
+- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L63-L71 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
 - Un **doctest**: el bloque de código del comentario `///` se compila y ejecuta como test. La documentación no puede quedarse desfasada sin que `cargo test` falle.
 
 ```compare
@@ -213,7 +213,7 @@ mod tests {
 Este curso se genera con [`tools/course-site`](../../tools/course-site), un binario del propio workspace. Es Rust de verdad y lo irás entendiendo a medida que avances:
 
 - [`main`](../../tools/course-site/src/main.rs#L23-L61 "fn main") lee argumentos sin dependencias externas y devuelve un `ExitCode`.
-- [`locate`](../../tools/course-site/src/links.rs#L54-L120 "pub fn locate") encuentra el rango de líneas de cada enlace del curso. Así, si el código se mueve, `cargo run -p course-site -- sync` actualiza los enlaces y la CI falla si alguien lo olvida.
+- [`locate`](../../tools/course-site/src/links.rs#L54-L74 "pub fn locate") encuentra el rango de líneas de cada enlace del curso. Así, si el código se mueve, `cargo run -p course-site -- sync` actualiza los enlaces y la CI falla si alguien lo olvida.
 - [`render`](../../tools/course-site/src/render.rs#L108-L130 "pub fn render") convierte el Markdown en HTML con los cuestionarios y la vista de código.
 
 Vuelve a mirarlo tras el capítulo 06 (iteradores) y el 08 (*lifetimes*): `Event<'_>` y `CowStr` son préstamos en acción.

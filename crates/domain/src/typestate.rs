@@ -12,7 +12,7 @@
 //!
 //! ```compile_fail,E0599
 //! use chrono::{TimeZone, Utc};
-//! use taquilla_domain::ids::BookingId;
+//! use taquilla_domain::BookingId;
 //! use taquilla_domain::typestate::TypedBooking;
 //!
 //! let pending = TypedBooking::new(BookingId::from(uuid::Uuid::nil()), Vec::new(), Utc.timestamp_opt(0, 0).unwrap());
@@ -21,7 +21,8 @@
 
 use chrono::{DateTime, Utc};
 
-use crate::booking::{BookingId, BookingLine};
+use crate::BookingId;
+use crate::booking::BookingLine;
 
 mod sealed {
     /// Private supertrait: no crate outside this one can add new states.
@@ -34,6 +35,7 @@ pub trait State: sealed::Sealed {}
 /// Waiting for payment until `expires_at`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pending {
+    /// When the hold ends.
     pub expires_at: DateTime<Utc>,
 }
 
@@ -44,6 +46,7 @@ pub struct Paid;
 /// Tickets issued (terminal).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Issued {
+    /// Number of tickets issued.
     pub tickets: u32,
 }
 
@@ -54,6 +57,7 @@ pub struct Expired;
 /// Cancelled or refunded (terminal).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cancelled {
+    /// Why it was cancelled.
     pub reason: String,
 }
 
@@ -71,7 +75,9 @@ impl State for Cancelled {}
 /// A booking whose state `S` is known at compile time.
 #[derive(Debug)]
 pub struct TypedBooking<S: State> {
+    /// Identifier of the booking.
     pub id: BookingId,
+    /// What was booked.
     pub lines: Vec<BookingLine>,
     state: S,
 }

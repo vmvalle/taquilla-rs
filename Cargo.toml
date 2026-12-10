@@ -32,7 +32,10 @@ rust_2018_idioms = { level = "warn", priority = -1 }
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 # Pedantic lints we consciously relax (see docs/curso/07-modulos-tests.md).
+# `ShowRepository` inside `repository` is deliberate: the type is re-exported
+# at the root, where the module name is not visible.
 module_name_repetitions = "allow"
+# Too noisy; `#[must_use]` is added by hand where ignoring a result is a bug.
 must_use_candidate = "allow"
 
 # Release profile tuned for speed and size (measured in module 17).

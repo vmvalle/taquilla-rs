@@ -13,6 +13,7 @@ use thiserror::Error;
 use crate::ids::ShowId;
 use crate::repository::ShowRepository;
 use crate::show::{Session, Show, ShowKind};
+use crate::text::search_key;
 
 /// Search criteria. Every field is optional: `None` means "any".
 ///
@@ -20,6 +21,7 @@ use crate::show::{Session, Show, ShowKind};
 /// (`?kind=concert&city=madrid`) in module 10.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Filter {
+    /// Kind of show.
     pub kind: Option<ShowKind>,
     /// Exact city, case-insensitive.
     pub city: Option<String>,
@@ -30,8 +32,10 @@ pub struct Filter {
 /// Why a catalog could not be loaded.
 #[derive(Debug, Error)]
 pub enum CatalogError {
+    /// The text is not valid JSON or does not match the model.
     #[error("invalid catalog JSON")]
     Json(#[from] serde_json::Error),
+    /// Two shows share an id.
     #[error("show {0} appears more than once")]
     DuplicateId(ShowId),
 }
@@ -141,8 +145,8 @@ impl Catalog {
     /// lifetimes in detail.
     pub fn search(&self, filter: &Filter) -> impl Iterator<Item = &Show> + use<'_> {
         let kind = filter.kind;
-        let city = normalized(filter.city.as_deref());
-        let text = normalized(filter.text.as_deref());
+        let city = filter.city.as_deref().and_then(search_key);
+        let text = filter.text.as_deref().and_then(search_key);
 
         self.shows
             .iter()
@@ -241,14 +245,6 @@ pub fn page<T>(items: &[T], number: usize, size: usize) -> &[T] {
     let start = number.saturating_mul(size).min(items.len());
     let end = start.saturating_add(size).min(items.len());
     &items[start..end]
-}
-
-/// Lowercases a criterion and treats blank text as "no criterion".
-fn normalized(criterion: Option<&str>) -> Option<String> {
-    criterion
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_lowercase)
 }
 
 #[cfg(test)]

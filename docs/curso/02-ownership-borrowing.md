@@ -118,7 +118,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 ```
 
 - No copia las líneas: solo las lee a través del préstamo.
-- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L257-L261 "fn total_of_a_sub_slice").
+- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L283-L287 "fn total_of_a_sub_slice").
 - `iter().map(...).sum()` no crea colecciones intermedias. Los iteradores se ven a fondo en el capítulo 06.
 
 > [!TIP]
@@ -128,7 +128,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 > `u64::from(line.quantity) * line.unit_price_cents` puede desbordar con cantidades absurdas. En modo *debug* Rust detecta el desbordamiento y hace `panic`; en *release* el valor da la vuelta en silencio.
 
 > [!NOTE]
-> **Así evolucionó.** En el capítulo 05 los céntimos pasaron a ser un tipo `Money` con aritmética comprobada, y la función se llama ahora [`total`](../../crates/domain/src/booking.rs#L17-L40 "pub fn total"): devuelve `Option<Money>` y usa `try_fold` para detenerse en el primer desbordamiento. La idea de este capítulo no cambia: sigue recibiendo un *slice* prestado. Los enlaces al código muestran siempre la versión actual; los bloques de código de este capítulo, la versión del módulo 02.
+> **Así evolucionó.** En el capítulo 05 los céntimos pasaron a ser un tipo `Money` con aritmética comprobada, y la función se llama ahora [`total`](../../crates/domain/src/booking.rs#L20-L43 "pub fn total"): devuelve `Option<Money>` y usa `try_fold` para detenerse en el primer desbordamiento. La idea de este capítulo no cambia: sigue recibiendo un *slice* prestado. Los enlaces al código muestran siempre la versión actual; los bloques de código de este capítulo, la versión del módulo 02.
 
 ## `String`, `&String` y `&str`
 
@@ -141,7 +141,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 Los dos ayudantes de [`text.rs`](../../crates/domain/src/text.rs) ilustran la decisión:
 
 - [`normalize_code`](../../crates/domain/src/text.rs#L3-L19 "pub fn normalize_code") **recibe `&str` y devuelve `String`**: solo necesita leer la entrada, pero el resultado es texto nuevo que debe sobrevivir a ella. `trim()` devuelve un subslice sin copiar, y `to_uppercase()` reserva memoria exactamente una vez.
-- [`first_word`](../../crates/domain/src/text.rs#L21-L41 "pub fn first_word") **recibe `&str` y devuelve `&str`**: el resultado es un trozo de la entrada, sin copiar nada. El test [`first_word_borrows_from_the_input`](../../crates/domain/src/text.rs#L58-L66 "fn first_word_borrows_from_the_input") demuestra que la palabra apunta dentro del buffer original.
+- [`first_word`](../../crates/domain/src/text.rs#L21-L41 "pub fn first_word") **recibe `&str` y devuelve `&str`**: el resultado es un trozo de la entrada, sin copiar nada. El test [`first_word_borrows_from_the_input`](../../crates/domain/src/text.rs#L67-L75 "fn first_word_borrows_from_the_input") demuestra que la palabra apunta dentro del buffer original.
 
 ¿Por qué `first_word` no necesita anotar *lifetimes*? Porque solo hay una referencia de entrada, y las reglas de **elisión** deducen que la salida toma prestado de ella. La firma completa sería `fn first_word<'a>(text: &'a str) -> &'a str`: «el resultado vive como mucho lo que viva `text`». Los *lifetimes* se estudian en el capítulo 08.
 
@@ -158,7 +158,7 @@ El primer parámetro de un método dice qué hace con el objeto:
 | `fn f(&mut self)` | Modifica el objeto | Un *setter* |
 | `fn f(self)` | **Consume** el objeto: deja de existir para quien llama | No existe |
 
-Taquilla usa el último para que una reserva pendiente no se pueda pagar dos veces. [`PendingBooking::pay`](../../crates/domain/src/booking.rs#L59-L84 "pub fn pay") recibe `self` por valor y devuelve un [`PaidBooking`](../../crates/domain/src/booking.rs#L49-L56 "pub struct PaidBooking") distinto:
+Taquilla usa el último para que una reserva pendiente no se pueda pagar dos veces. [`PendingBooking::pay`](../../crates/domain/src/booking.rs#L67-L92 "pub fn pay") recibe `self` por valor y devuelve un [`PaidBooking`](../../crates/domain/src/booking.rs#L54-L64 "pub struct PaidBooking") distinto:
 
 ```rust
 impl PendingBooking {
@@ -189,14 +189,14 @@ fn main() {
 
 Desde el capítulo 05, `pay` devuelve `Result<PaidBooking, BookingError>` porque el total puede desbordar; el movimiento de `self` es idéntico.
 
-Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L359-L374 "fn pay_keeps_id_and_lines") comparando punteros.
+Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L385-L400 "fn pay_keeps_id_and_lines") comparando punteros.
 
 > [!IMPORTANT]
 > **Transiciones de estado que el compilador hace cumplir.** Consumir `self` convierte un error de lógica («pagar dos veces») en un error de compilación. Es el germen del patrón *typestate*, que exploraremos en el capítulo 03. En Java tendrías que comprobar un campo `estado` en ejecución y lanzar una excepción.
 
 ## Errores provocados a propósito
 
-El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L27-L30 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
+El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L58-L61 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
 
 ## Pruébalo tú
 

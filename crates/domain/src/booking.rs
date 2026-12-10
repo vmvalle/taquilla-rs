@@ -3,14 +3,17 @@
 use chrono::{DateTime, Utc};
 
 use crate::error::BookingError;
-pub use crate::ids::BookingId;
+use crate::ids::BookingId;
 use crate::money::Money;
 
 /// One line of a booking: how many tickets of a zone, at which unit price.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BookingLine {
+    /// Zone the tickets are for.
     pub zone: String,
+    /// Number of tickets.
     pub quantity: u32,
+    /// Price of one ticket.
     pub unit_price: Money,
 }
 
@@ -22,7 +25,7 @@ pub struct BookingLine {
 ///
 /// ```
 /// use taquilla_domain::booking::{BookingLine, total};
-/// use taquilla_domain::money::Money;
+/// use taquilla_domain::Money;
 ///
 /// let lines = vec![
 ///     BookingLine { zone: "floor".into(), quantity: 2, unit_price: Money::from_cents(4_500) },
@@ -42,7 +45,9 @@ pub fn total(lines: &[BookingLine]) -> Option<Money> {
 /// A booking that has not been paid yet.
 #[derive(Debug)]
 pub struct PendingBooking {
+    /// Identifier of the booking.
     pub id: BookingId,
+    /// What was booked.
     pub lines: Vec<BookingLine>,
 }
 
@@ -50,8 +55,11 @@ pub struct PendingBooking {
 /// [`PendingBooking::pay`].
 #[derive(Debug)]
 pub struct PaidBooking {
+    /// Identifier of the booking.
     pub id: BookingId,
+    /// What was booked.
     pub lines: Vec<BookingLine>,
+    /// Amount charged.
     pub total: Money,
 }
 
@@ -65,7 +73,7 @@ impl PendingBooking {
     ///
     /// ```compile_fail,E0382
     /// use taquilla_domain::booking::PendingBooking;
-    /// use taquilla_domain::ids::BookingId;
+    /// use taquilla_domain::BookingId;
     ///
     /// let pending = PendingBooking { id: BookingId::from(uuid::Uuid::nil()), lines: Vec::new() };
     /// let paid = pending.pay();
@@ -89,11 +97,25 @@ impl PendingBooking {
 /// one has a reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BookingStatus {
-    Pending { expires_at: DateTime<Utc> },
+    /// Seats are held until `expires_at`; then the booking expires.
+    Pending {
+        /// When the hold ends if the booking is not paid.
+        expires_at: DateTime<Utc>,
+    },
+    /// Paid, tickets not issued yet.
     Paid,
-    Issued { tickets: u32 },
+    /// Paid and with its tickets issued.
+    Issued {
+        /// Number of tickets issued.
+        tickets: u32,
+    },
+    /// Not paid in time; the seats were released.
     Expired,
-    Cancelled { reason: String },
+    /// Cancelled by the customer or the organizer.
+    Cancelled {
+        /// Why it was cancelled.
+        reason: String,
+    },
 }
 
 impl BookingStatus {
@@ -141,7 +163,9 @@ impl BookingStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("invalid transition from {from} to {to}")]
 pub struct InvalidTransition {
+    /// State the booking was in.
     pub from: &'static str,
+    /// State that was requested.
     pub to: &'static str,
 }
 
@@ -151,7 +175,9 @@ pub struct InvalidTransition {
 /// methods, so an invalid state change cannot be written from outside.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Booking {
+    /// Identifier of the booking.
     pub id: BookingId,
+    /// What was booked.
     pub lines: Vec<BookingLine>,
     status: BookingStatus,
 }

@@ -28,7 +28,31 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests (unit, integration and doctests)
         run: cargo test --workspace
+      - name: API docs build without warnings (broken intra-doc links, missing docs)
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
       - name: Course links point at the current code
         run: cargo run -q -p course-site -- sync --check
       - name: Course website builds
         run: cargo run -q -p course-site -- build --rev ${{ github.sha }}
+
+  # Informative: line coverage of the workspace, shown in the run summary.
+  # It does not block merges; `verify` is the required check.
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Coverage summary
+        run: |
+          {
+            echo '### Coverage'
+            echo '```'
+            cargo llvm-cov --workspace --summary-only
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

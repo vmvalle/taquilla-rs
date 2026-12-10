@@ -31,7 +31,7 @@
 
 `Result<T, E>` es un enum con dos variantes: `Ok(T)` y `Err(E)`. Podrías tratarlo siempre con `match`, pero el patrón «si es error, devuélvelo; si no, sigue» es tan común que tiene operador propio.
 
-[`reserve`](../../crates/domain/src/error.rs#L61-L83 "pub fn reserve") valida la cantidad y comprueba el aforo:
+[`reserve`](../../crates/domain/src/error.rs#L74-L96 "pub fn reserve") valida la cantidad y comprueba el aforo:
 
 ```rust
 pub fn reserve(available: u32, requested: u32) -> Result<u32, BookingError> {
@@ -57,7 +57,7 @@ También hay un detalle de estilo: en lugar de `if requested > available { retur
 
 ## Errores de dominio con `thiserror`
 
-[`BookingError`](../../crates/domain/src/error.rs#L19-L45 "pub enum BookingError") enumera las causas de negocio:
+[`BookingError`](../../crates/domain/src/error.rs#L19-L58 "pub enum BookingError") enumera las causas de negocio:
 
 ```rust
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -99,14 +99,14 @@ Cada variante guarda **datos**, no un texto ya formateado. Así, en el capítulo
 
 ### Un error por frontera y conversiones con `#[from]`
 
-Las transiciones del capítulo 03 siguen devolviendo su error propio y preciso, [`InvalidTransition`](../../crates/domain/src/booking.rs#L140-L146 "pub struct InvalidTransition"), al que ahora se le ha añadido el mensaje con `#[error(...)]`. `BookingError` lo envuelve con `#[from]`, que genera `impl From<InvalidTransition> for BookingError`. El test [`invalid_transition_converts_with_question_mark`](../../crates/domain/src/error.rs#L177-L193 "fn invalid_transition_converts_with_question_mark") muestra cómo `?` hace la conversión solo.
+Las transiciones del capítulo 03 siguen devolviendo su error propio y preciso, [`InvalidTransition`](../../crates/domain/src/booking.rs#L162-L170 "pub struct InvalidTransition"), al que ahora se le ha añadido el mensaje con `#[error(...)]`. `BookingError` lo envuelve con `#[from]`, que genera `impl From<InvalidTransition> for BookingError`. El test [`invalid_transition_converts_with_question_mark`](../../crates/domain/src/error.rs#L195-L211 "fn invalid_transition_converts_with_question_mark") muestra cómo `?` hace la conversión solo.
 
 > [!TIP]
 > Una función debería devolver el error **más estrecho** que describa lo que puede fallar. `mark_paid` solo puede fallar por una transición inválida, así que devolver `BookingError` (con `SessionNotFound`, etc.) obligaría a quien llama a tratar casos imposibles. Las conversiones `From` permiten ensanchar el error justo en la frontera donde hace falta.
 
 ## Parsear texto del exterior: `FromStr`
 
-Una petición de reserva puede llegar como texto `"floor:2"`. [`LineRequest`](../../crates/domain/src/error.rs#L85-L90 "pub struct LineRequest") implementa [`FromStr`](../../crates/domain/src/error.rs#L110-L130 "impl FromStr for LineRequest"), que habilita `"floor:2".parse::<LineRequest>()`. Sus errores, en [`ParseLineError`](../../crates/domain/src/error.rs#L92-L108 "pub enum ParseLineError"), muestran las tres formas de construir un error:
+Una petición de reserva puede llegar como texto `"floor:2"`. [`LineRequest`](../../crates/domain/src/error.rs#L98-L105 "pub struct LineRequest") implementa [`FromStr`](../../crates/domain/src/error.rs#L128-L148 "impl FromStr for LineRequest"), que habilita `"floor:2".parse::<LineRequest>()`. Sus errores, en [`ParseLineError`](../../crates/domain/src/error.rs#L107-L126 "pub enum ParseLineError"), muestran las tres formas de construir un error:
 
 | Variante | Cómo se crea |
 |----------|--------------|
@@ -121,7 +121,7 @@ La línea clave encadena dos `?` con dos conversiones distintas:
 let quantity = validate_quantity(quantity.trim().parse()?)?;
 ```
 
-Y la causa original no se pierde: el test [`the_cause_is_kept_as_source`](../../crates/domain/src/error.rs#L250-L255 "fn the_cause_is_kept_as_source") recupera el `ParseIntError` con `source()`, como `getCause()` en Java.
+Y la causa original no se pierde: el test [`the_cause_is_kept_as_source`](../../crates/domain/src/error.rs#L268-L273 "fn the_cause_is_kept_as_source") recupera el `ParseIntError` con `source()`, como `getCause()` en Java.
 
 > [!NOTE]
 > `ok_or(valor)` evalúa siempre su argumento; `ok_or_else(|| valor)` solo si hace falta. Para `MissingSeparator` usamos la segunda porque construir el error reserva memoria (`text.to_owned()`) y en el camino feliz no queremos pagar ese coste.
@@ -169,7 +169,7 @@ Caused by:
 `panic!` (y `unwrap()`, `expect()`) detiene el hilo. Es el equivalente de una `IllegalStateException` que nadie debería capturar: un invariante roto, un bug.
 
 - En la biblioteca de dominio no hay ningún `unwrap()` fuera de los tests.
-- En el ejemplo [`domain_demo`](../../crates/domain/examples/domain_demo.rs#L11-L92 "fn main") hay un `expect` sobre una fecha literal que **no puede** ser inválida, con un mensaje que explica por qué.
+- En el ejemplo [`domain_demo`](../../crates/domain/examples/domain_demo.rs#L10-L91 "fn main") hay un `expect` sobre una fecha literal que **no puede** ser inválida, con un mensaje que explica por qué.
 - Recuerda que el perfil `release` usa `panic = "abort"` (capítulo 01): un pánico termina el proceso entero.
 
 ```rust,run

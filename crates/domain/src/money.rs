@@ -42,7 +42,7 @@ impl Money {
     /// `self × n`, or `None` if the result does not fit in an `i64`.
     ///
     /// ```
-    /// use taquilla_domain::money::Money;
+    /// use taquilla_domain::Money;
     /// assert_eq!(Money::from_cents(4_500).checked_mul(3), Some(Money::from_cents(13_500)));
     /// assert_eq!(Money::from_cents(i64::MAX).checked_mul(2), None);
     /// ```
@@ -65,7 +65,7 @@ impl Money {
     /// multiplication cannot overflow.
     ///
     /// ```
-    /// use taquilla_domain::money::Money;
+    /// use taquilla_domain::Money;
     /// // 15 % of 10,00 € = 1,50 €
     /// assert_eq!(Money::from_cents(1_000).percent_bp(1_500), Money::from_cents(150));
     /// ```
