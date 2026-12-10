@@ -2,6 +2,12 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
+## 1.3.0 · 10 de diciembre de 2026
+
+| Cambio | PR | Qué cambia |
+|--------|----|-----------|
+| Curso desde cero | #27 | Cada capítulo presenta sus conceptos y tecnologías antes de usarlos: una sección de conceptos previos con diagramas y tabla de vocabulario (Tokio, Axum, SQLx, gRPC, NATS JetStream, saga, observabilidad...), 41 diagramas nuevos y el anexo «Mapa de tecnologías» con el equivalente en Java de cada biblioteca. Solo documentación |
+
 ## 1.2.0 · 10 de diciembre de 2026
 
 | Cambio | PR | Qué cambia |
