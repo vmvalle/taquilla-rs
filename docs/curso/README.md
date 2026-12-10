@@ -21,6 +21,9 @@ La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taq
 
 Cada módulo es una rama de Git Flow (`feature/mNN-tema`) con su propio cambio de OpenSpec: `proposal.md` (por qué), `design.md` (cómo y qué alternativas se descartaron), `specs/` (qué comportamiento queda garantizado) y `tasks.md` (pasos verificables). Leer el cambio antes del capítulo es una buena forma de ver el «porqué» de cada decisión.
 
+> [!TIP]
+> ¿Nunca has escrito Rust? Empieza por el [capítulo 00](00-fundamentos.md): repasa la sintaxis básica (variables, tipos, funciones, `struct` en lugar de clases...) con ejemplos pequeños antes de entrar en el proyecto. Si ya la conoces, salta directamente al 01.
+
 ## Cómo estudiar cada capítulo
 
 1. Lee **Qué vas a aprender** y el **Puente desde Java**: anclan el tema a lo que ya sabes.
@@ -36,6 +39,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 
 | # | Capítulo | Concepto de Rust | Pieza de Taquilla |
 |---|----------|------------------|-------------------|
+| 00 | [Fundamentos del lenguaje](00-fundamentos.md) | variables, tipos, funciones, control de flujo, `String`/`&str`, `struct` + `impl`, enums, `Option`, `Result`, traits | crate de práctica `taquilla-basics` |
 | 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, Cargo, workspaces, ediciones | esqueleto del repositorio |
 | 02 | [Ownership y borrowing](02-ownership-borrowing.md) | move, préstamos, slices | totales sin copias, pago por movimiento |
 | 03 | [Structs, enums y pattern matching](03-structs-enums-dominio.md) | tipos algebraicos, `match`, `Option`, *typestate* | modelo de espectáculos y ciclo de vida de la reserva |

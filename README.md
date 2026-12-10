@@ -39,6 +39,7 @@ cargo run -p course-site -- build        # genera la web en site-dist/
 
 ```
 Cargo.toml            workspace (versiones, lints y perfiles centralizados)
+crates/basics/        fundamentos del lenguaje (capítulo 00): ejemplos pequeños, no lo usa ningún servicio
 crates/domain/        tipos y reglas de negocio puras, sin I/O
 crates/proto/         contratos Protocol Buffers y código gRPC generado
 crates/events/        eventos de dominio, outbox, relay a NATS JetStream y consumidores idempotentes
