@@ -162,14 +162,14 @@ Caused by:
 `main` devuelve `anyhow::Result<()>`: si es `Err`, Rust imprime el error con su cadena de causas y termina con código 1. Si defines `RUST_BACKTRACE=1`, `anyhow` añade la traza.
 
 > [!WARNING]
-> Una biblioteca **no** debería devolver `anyhow::Error` ni `Box<dyn Error>`: quien la usa perdería la posibilidad de distinguir causas con `match`. Por eso `taquilla-domain` solo tiene `anyhow` como dependencia de desarrollo, para sus ejemplos (mira su [`Cargo.toml`](../../crates/domain/Cargo.toml#L14-L17 "[dev-dependencies]")).
+> Una biblioteca **no** debería devolver `anyhow::Error` ni `Box<dyn Error>`: quien la usa perdería la posibilidad de distinguir causas con `match`. Por eso `taquilla-domain` solo tiene `anyhow` como dependencia de desarrollo, para sus ejemplos (mira su [`Cargo.toml`](../../crates/domain/Cargo.toml#L17-L19 "[dev-dependencies]")).
 
 ## `panic!`: solo para bugs
 
 `panic!` (y `unwrap()`, `expect()`) detiene el hilo. Es el equivalente de una `IllegalStateException` que nadie debería capturar: un invariante roto, un bug.
 
 - En la biblioteca de dominio no hay ningún `unwrap()` fuera de los tests.
-- En el ejemplo [`domain_demo`](../../crates/domain/examples/domain_demo.rs#L8-L79 "fn main") hay un `expect` sobre una fecha literal que **no puede** ser inválida, con un mensaje que explica por qué.
+- En el ejemplo [`domain_demo`](../../crates/domain/examples/domain_demo.rs#L11-L92 "fn main") hay un `expect` sobre una fecha literal que **no puede** ser inválida, con un mensaje que explica por qué.
 - Recuerda que el perfil `release` usa `panic = "abort"` (capítulo 01): un pánico termina el proceso entero.
 
 ```rust,run

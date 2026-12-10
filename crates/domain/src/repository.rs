@@ -12,8 +12,8 @@ use crate::show::Show;
 /// Storage of shows. Synchronous and in memory for now; module 11 makes it
 /// asynchronous.
 pub trait ShowRepository {
-    /// Inserts the show unless the id is taken; returns whether it inserted.
-    fn insert(&mut self, id: ShowId, show: Show) -> bool;
+    /// Inserts the show unless its id is taken; returns whether it inserted.
+    fn insert(&mut self, show: Show) -> bool;
     /// The show with that id, borrowed from the repository.
     fn find(&self, id: &ShowId) -> Option<&Show>;
 }
@@ -39,9 +39,9 @@ impl InMemoryShowRepository {
 }
 
 impl ShowRepository for InMemoryShowRepository {
-    fn insert(&mut self, id: ShowId, show: Show) -> bool {
+    fn insert(&mut self, show: Show) -> bool {
         // The entry API looks the key up once and either inserts or not.
-        match self.shows.entry(id) {
+        match self.shows.entry(show.id) {
             Entry::Occupied(_) => false,
             Entry::Vacant(slot) => {
                 slot.insert(show);
@@ -74,18 +74,16 @@ pub enum PublishError {
 ///
 /// # Errors
 /// [`PublishError`] if the show is invalid or the id is taken.
-pub fn publish<R: ShowRepository>(
-    repo: &mut R,
-    id: ShowId,
-    show: Show,
-) -> Result<(), PublishError> {
+pub fn publish<R: ShowRepository>(repo: &mut R, show: Show) -> Result<(), PublishError> {
     if show.title.trim().is_empty() {
         return Err(PublishError::EmptyTitle);
     }
     if show.city.trim().is_empty() {
         return Err(PublishError::EmptyCity);
     }
-    if repo.insert(id, show) {
+    // `ShowId` is `Copy`: keep it for the error before `show` moves away.
+    let id = show.id;
+    if repo.insert(show) {
         Ok(())
     } else {
         Err(PublishError::AlreadyExists(id))
@@ -99,12 +97,15 @@ mod tests {
     use super::*;
     use crate::show::ShowKind;
 
-    fn show(title: &str) -> Show {
+    fn show(id: u128, title: &str) -> Show {
         Show {
+            id: ShowId::from(Uuid::from_u128(id)),
             title: title.to_owned(),
             kind: ShowKind::Concert,
             city: "Madrid".to_owned(),
             venue: "WiZink Center".to_owned(),
+            description: None,
+            sessions: Vec::new(),
         }
     }
 
@@ -112,7 +113,7 @@ mod tests {
     fn publish_and_find() {
         let mut repo = InMemoryShowRepository::default();
         let id = ShowId::from(Uuid::from_u128(1));
-        publish(&mut repo, id, show("Rock")).unwrap();
+        publish(&mut repo, show(1, "Rock")).unwrap();
         assert_eq!(repo.find(&id).map(|s| s.title.as_str()), Some("Rock"));
         assert_eq!(repo.len(), 1);
     }
@@ -121,13 +122,13 @@ mod tests {
     fn publish_rejects_duplicates_and_invalid_shows() {
         let mut repo = InMemoryShowRepository::default();
         let id = ShowId::from(Uuid::from_u128(1));
-        publish(&mut repo, id, show("Rock")).unwrap();
+        publish(&mut repo, show(1, "Rock")).unwrap();
         assert_eq!(
-            publish(&mut repo, id, show("Pop")),
+            publish(&mut repo, show(1, "Pop")),
             Err(PublishError::AlreadyExists(id))
         );
         assert_eq!(
-            publish(&mut repo, ShowId::from(Uuid::from_u128(2)), show("  ")),
+            publish(&mut repo, show(2, "  ")),
             Err(PublishError::EmptyTitle)
         );
         assert_eq!(

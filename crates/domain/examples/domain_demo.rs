@@ -3,7 +3,10 @@
 //! Run with `cargo run -p taquilla-domain --example domain_demo`.
 
 use chrono::{TimeZone, Utc};
+use taquilla_domain::ids::{SessionId, ShowId};
+use taquilla_domain::money::Money;
 use taquilla_domain::show::{Capacity, Seat, Session, Show, ShowKind, Zone};
+use uuid::Uuid;
 
 fn main() {
     let starts_at = Utc
@@ -14,30 +17,36 @@ fn main() {
     let shows = [
         (
             Show {
+                id: ShowId::from(Uuid::from_u128(1)),
                 title: "Noche de jazz".into(),
                 kind: ShowKind::Concert,
                 city: "Madrid".into(),
                 venue: "Sala Clamores".into(),
+                description: None,
+                sessions: Vec::new(),
             },
             Capacity::Zones(vec![
                 Zone {
                     name: "floor".into(),
                     capacity: 400,
-                    price_cents: 3_500,
+                    price: Money::from_cents(3_500),
                 },
                 Zone {
                     name: "stand".into(),
                     capacity: 150,
-                    price_cents: 5_000,
+                    price: Money::from_cents(5_000),
                 },
             ]),
         ),
         (
             Show {
+                id: ShowId::from(Uuid::from_u128(2)),
                 title: "Estreno: El viaje".into(),
                 kind: ShowKind::Cinema,
                 city: "Valencia".into(),
                 venue: "Cines Lys, sala 3".into(),
+                description: None,
+                sessions: Vec::new(),
             },
             // 8 rows of 14 seats, built with nested iterators.
             Capacity::Seats(
@@ -48,17 +57,21 @@ fn main() {
         ),
         (
             Show {
+                id: ShowId::from(Uuid::from_u128(3)),
                 title: "Final de copa".into(),
                 kind: ShowKind::Sports,
                 city: "Sevilla".into(),
                 venue: "Estadio La Cartuja".into(),
+                description: None,
+                sessions: Vec::new(),
             },
             Capacity::General { capacity: 57_000 },
         ),
     ];
 
-    for (show, capacity) in shows {
+    for (number, (show, capacity)) in (1..).zip(shows) {
         let session = Session {
+            id: SessionId::from(Uuid::from_u128(number)),
             starts_at,
             capacity,
         };

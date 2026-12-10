@@ -41,6 +41,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 03 | [Structs, enums y pattern matching](03-structs-enums-dominio.md) | tipos algebraicos, `match`, `Option`, *typestate* | modelo de espectáculos y ciclo de vida de la reserva |
 | 04 | [Gestión de errores](04-errores.md) | `Result`, `?`, `thiserror`, `anyhow` | `BookingError` y validaciones |
 | 05 | [Traits y genéricos](05-traits-genericos.md) | traits, genéricos, `dyn`, newtypes, `From`, coherencia, `macro_rules!` | `Money`, ids, `PricingPolicy`, `ShowRepository` |
+| 06 | [Colecciones, iteradores y serde](06-colecciones-serde.md) | `Vec`, `HashMap`, iteradores, closures, `serde` | `Catalog`, búsqueda, `seed.json` |
 
 Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md).
 
