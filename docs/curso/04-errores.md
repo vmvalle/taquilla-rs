@@ -165,7 +165,7 @@ Caused by:
 `main` devuelve `anyhow::Result<()>`: si es `Err`, Rust imprime el error con su cadena de causas y termina con código 1. Si defines `RUST_BACKTRACE=1`, `anyhow` añade la traza.
 
 > [!WARNING]
-> Una biblioteca **no** debería devolver `anyhow::Error` ni `Box<dyn Error>`: quien la usa perdería la posibilidad de distinguir causas con `match`. Por eso `taquilla-domain` solo tiene `anyhow` como dependencia de desarrollo, para sus ejemplos (mira su [`Cargo.toml`](../../crates/domain/Cargo.toml#L22-L24 "[dev-dependencies]")).
+> Una biblioteca **no** debería devolver `anyhow::Error` ni `Box<dyn Error>`: quien la usa perdería la posibilidad de distinguir causas con `match`. Por eso `taquilla-domain` solo tiene `anyhow` como dependencia de desarrollo, para sus ejemplos (mira su [`Cargo.toml`](../../crates/domain/Cargo.toml#L23-L25 "[dev-dependencies]")).
 
 ## `panic!`: solo para bugs
 

@@ -85,8 +85,52 @@ pub fn from_env<T: for<'de> Deserialize<'de>>() -> Result<T, ConfigError> {
 pub fn from_iter<T: for<'de> Deserialize<'de>>(
     vars: impl IntoIterator<Item = (String, String)>,
 ) -> Result<T, ConfigError> {
+    // An empty value (`DATABASE_URL=`) is a mistake, not a setting: it
+    // counts as missing, so the service fails at start and says which one.
+    let vars = vars.into_iter().filter(|(_, value)| !value.is_empty());
     envy::from_iter(vars).map_err(|error| match error {
         envy::Error::MissingValue(name) => ConfigError::Missing(name.to_uppercase()),
         envy::Error::Custom(message) => ConfigError::Invalid(message),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, Deserialize)]
+    struct Sample {
+        database_url: Secret,
+        #[serde(default)]
+        timeout_ms: u64,
+    }
+
+    fn vars(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn an_empty_value_counts_as_missing() {
+        let error = from_iter::<Sample>(vars(&[("DATABASE_URL", "")])).unwrap_err();
+        assert_eq!(error, ConfigError::Missing("DATABASE_URL".into()));
+    }
+
+    #[test]
+    fn a_value_of_the_wrong_type_is_invalid() {
+        let error = from_iter::<Sample>(vars(&[("DATABASE_URL", "x"), ("TIMEOUT_MS", "soon")]))
+            .unwrap_err();
+        assert!(matches!(error, ConfigError::Invalid(message) if message.contains("soon")));
+    }
+
+    #[test]
+    fn the_secret_is_readable_but_not_printable() {
+        let sample =
+            from_iter::<Sample>(vars(&[("DATABASE_URL", "postgres://u:pw@db/x")])).unwrap();
+        assert_eq!(sample.database_url.expose(), "postgres://u:pw@db/x");
+        assert_eq!(sample.timeout_ms, 0);
+        assert!(!format!("{sample:?}").contains("pw"));
+    }
 }

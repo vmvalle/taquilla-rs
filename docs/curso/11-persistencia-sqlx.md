@@ -32,7 +32,7 @@ SQLx no es un ORM. Escribes SQL y SQLx lo comprueba contra el esquema real en ti
 
 ## PostgreSQL en local
 
-[`docker-compose.yml`](../../docker-compose.yml#L8-L22 "postgres:") levanta un PostgreSQL 17 con usuario, contraseña y base `taquilla`. [`.env.example`](../../.env.example) tiene la URL de conexión:
+[`docker-compose.yml`](../../docker-compose.yml#L20-L34 "postgres:") levanta un PostgreSQL 17 con usuario, contraseña y base `taquilla`. [`.env.example`](../../.env.example) tiene la URL de conexión:
 
 ```bash
 docker compose up -d postgres
@@ -240,9 +240,9 @@ Antes de abrir la transacción, el repositorio llama a [`validate`](../../crates
 
 ## Arranque
 
-[`main`](../../services/catalog/src/main.rs#L26-L69 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L103-L117 "async fn serve<R"), una por rama.
+[`main`](../../services/catalog/src/main.rs#L54-L111 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L145-L167 "async fn serve<R"), una por rama.
 
-[`connect`](../../services/catalog/src/main.rs#L71-L87 "async fn connect") dimensiona el *pool*:
+[`connect`](../../services/catalog/src/main.rs#L113-L129 "async fn connect") dimensiona el *pool*:
 
 ```rust
 PgPoolOptions::new()

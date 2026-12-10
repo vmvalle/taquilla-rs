@@ -1,0 +1,15 @@
+# Prometheus scrapes `/metrics` of every service every 5 seconds.
+# The UI is at http://localhost:9090 (try `taquilla_outbox_pending`).
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: taquilla
+    static_configs:
+      - targets:
+          - catalog:3000
+          - booking:9091
+          - gateway:8080
+          - payments:9092
+          - tickets:3002
+          - notifications:9093

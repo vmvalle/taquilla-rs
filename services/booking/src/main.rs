@@ -103,14 +103,22 @@ async fn main() -> anyhow::Result<()> {
         nats: nats.as_ref().map(async_nats::jetstream::Context::client),
         metrics: Some(metrics),
     };
-    let mut background = vec![admin::serve(&config.admin_addr, checks, token.clone().cancelled_owned()).await?];
+    let mut background =
+        vec![admin::serve(&config.admin_addr, checks, token.clone().cancelled_owned()).await?];
     if let Some(js) = nats {
         background.push(bus::spawn_relay(pool.clone(), js.clone(), token.clone()));
         let handler = BookingHandler::new(clock.clone());
         background.push(
-            bus::spawn_consumer(js, saga::CONSUMER, &saga::SUBJECTS, pool.clone(), handler, token.clone())
-                .await
-                .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?,
+            bus::spawn_consumer(
+                js,
+                saga::CONSUMER,
+                &saga::SUBJECTS,
+                pool.clone(),
+                handler,
+                token.clone(),
+            )
+            .await
+            .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?,
         );
     }
     background.push(tokio::spawn({

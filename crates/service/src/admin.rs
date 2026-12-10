@@ -92,3 +92,49 @@ pub async fn serve(
         }
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use sqlx::postgres::PgPoolOptions;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    async fn get(app: Router, path: &str) -> (StatusCode, String) {
+        let response = app
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    #[tokio::test]
+    async fn with_nothing_to_check_it_is_ready() {
+        let (status, body) = get(routes(Checks::default()), "/ready").await;
+        assert_eq!((status, body.as_str()), (StatusCode::OK, "ready"));
+        let (status, _) = get(routes(Checks::default()), "/metrics").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_database_is_not_ready() {
+        // Nothing listens on port 1: the ping fails at once.
+        let pool = PgPoolOptions::new()
+            .acquire_timeout(Duration::from_millis(500))
+            .connect_lazy("postgres://taquilla@127.0.0.1:1/taquilla")
+            .unwrap();
+        let checks = Checks {
+            postgres: Some(pool),
+            ..Checks::default()
+        };
+        let (status, body) = get(routes(checks), "/ready").await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::SERVICE_UNAVAILABLE, "not ready: postgres")
+        );
+    }
+}

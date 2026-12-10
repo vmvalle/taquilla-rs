@@ -17,7 +17,9 @@ use taquilla_events::bus;
 use taquilla_payments::gateway::SimulatedGateway;
 use taquilla_payments::saga::{CONSUMER, PaymentsHandler, SUBJECTS};
 use taquilla_service::admin::{self, Checks};
-use taquilla_service::{Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry};
+use taquilla_service::{
+    Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Settings, from environment variables of the same name in capitals.

@@ -91,6 +91,39 @@ jobs:
       - name: Sale saga end to end (duplicates, disorder, compensation, restart)
         run: cargo test -p taquilla-saga-tests -- --ignored
 
+  # Supply chain: known vulnerabilities (RustSec), licenses and sources,
+  # as configured in `deny.toml`. Blocks the merge like `verify`.
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
+
+  # The production images (module 16): the parameterized Dockerfile builds
+  # all six services and the run summary shows how big each image is.
+  # Informative: it does not block merges.
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the six images
+        run: |
+          {
+            echo '### Images'
+            echo '| Service | Size |'
+            echo '|---------|------|'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for service in catalog booking gateway payments tickets notifications; do
+            docker buildx build --load --build-arg SERVICE=$service -t taquilla-$service .
+            size=$(docker image inspect taquilla-$service --format '{{.Size}}')
+            echo "| $service | $((size / 1000000)) MB |" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: The image starts and answers --version
+        run: docker run --rm taquilla-gateway --version
+
   # Informative: line coverage of the workspace, shown in the run summary.
   # It does not block merges; `verify` is the required check.
   coverage:

@@ -1,0 +1,15 @@
+# The build context: only what `cargo build` needs.
+.git
+.github
+target
+site-dist
+openspec
+.env
+# The host's toolchain file would make rustup download another compiler
+# inside the image and throw away the cached dependency layer.
+rust-toolchain.toml
+# The docs are not needed, except the two pages the domain crate embeds as
+# compiled doctests.
+docs/**
+!docs/curso/errores-ownership.md
+!docs/curso/errores-lifetimes.md

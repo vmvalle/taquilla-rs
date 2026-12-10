@@ -16,7 +16,9 @@ use serde::Deserialize;
 use taquilla_domain::clock::SystemClock;
 use taquilla_events::bus;
 use taquilla_service::admin::{self, Checks};
-use taquilla_service::{Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry};
+use taquilla_service::{
+    Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry,
+};
 use taquilla_tickets::api::{AppState, app};
 use taquilla_tickets::saga::{CONSUMER, SUBJECTS, TicketsHandler};
 use taquilla_tickets::signing::SigningKeys;
@@ -68,9 +70,16 @@ async fn main() -> anyhow::Result<()> {
     };
     let relay = bus::spawn_relay(pool.clone(), js.clone(), token.clone());
     let handler = TicketsHandler::new(Arc::new(SystemClock));
-    let consumer = bus::spawn_consumer(js, CONSUMER, &SUBJECTS, pool.clone(), handler, token.clone())
-        .await
-        .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
+    let consumer = bus::spawn_consumer(
+        js,
+        CONSUMER,
+        &SUBJECTS,
+        pool.clone(),
+        handler,
+        token.clone(),
+    )
+    .await
+    .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
 
     let listener = TcpListener::bind(&config.tickets_addr)
         .await

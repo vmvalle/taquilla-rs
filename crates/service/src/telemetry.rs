@@ -44,7 +44,12 @@ pub fn init(service: &'static str) -> anyhow::Result<Telemetry> {
     let json = std::env::var("LOG_FORMAT").is_ok_and(|format| format == "json");
     // `Option<Layer>` is itself a layer: `None` does nothing. That is how
     // a layer is switched on and off at run time without a `Box<dyn ..>`.
-    let json_logs = json.then(|| fmt::layer().json().with_current_span(true).with_span_list(false));
+    let json_logs = json.then(|| {
+        fmt::layer()
+            .json()
+            .with_current_span(true)
+            .with_span_list(false)
+    });
     let text_logs = (!json).then(fmt::layer);
 
     let provider = match std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT") {

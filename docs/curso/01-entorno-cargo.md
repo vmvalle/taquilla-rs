@@ -53,7 +53,7 @@ Un **crate** es la unidad de compilación de Rust. Hay dos tipos:
 - **Biblioteca**: su raíz es `src/lib.rs`. Expone tipos y funciones a otros crates. Taquilla tiene [`crates/domain`](../../crates/domain), que contendrá todo el modelo de negocio sin I/O.
 - **Binario**: su raíz es `src/main.rs` y define `fn main()`. Cada servicio (`services/catalog`, `services/booking`...) será un binario.
 
-El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L8 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L11-L25 "taquilla-domain = {") depende del dominio con `taquilla-domain.workspace = true` (desde el capítulo 10, `taquilla-domain = { workspace = true, features = [...] }` para activar además una *feature*), que a su vez apunta por ruta al directorio del crate.
+El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L9 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L12-L28 "taquilla-domain = {") depende del dominio con `taquilla-domain.workspace = true` (desde el capítulo 10, `taquilla-domain = { workspace = true, features = [...] }` para activar además una *feature*), que a su vez apunta por ruta al directorio del crate.
 
 ```compare
 --- java
@@ -86,9 +86,9 @@ Todos los miembros comparten **un único `Cargo.lock`** y **una única carpeta `
 
 Tres secciones centralizan decisiones que en Maven repartirías entre el *parent POM* y plugins:
 
-1. [`[workspace.package]`](../../Cargo.toml#L5-L10 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
-2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L59 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
-3. [`[workspace.lints]`](../../Cargo.toml#L61-L65 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L67-L75 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L26-L27 "[lints]").
+1. [`[workspace.package]`](../../Cargo.toml#L5-L12 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
+2. [`[workspace.dependencies]`](../../Cargo.toml#L14-L69 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
+3. [`[workspace.lints]`](../../Cargo.toml#L71-L75 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L77-L85 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L27-L28 "[lints]").
 
 > [!IMPORTANT]
 > **`unsafe_code = "forbid"`.** Rust tiene un subconjunto `unsafe` que permite desreferenciar punteros crudos o llamar a C, y en el que el compilador deja de comprobar ciertas garantías de memoria. Java no tiene nada comparable (lo más cercano sería `sun.misc.Unsafe`). Taquilla no lo necesita: todo el proyecto se escribe en Rust *seguro*, y el *lint* lo convierte en error de compilación.
@@ -99,7 +99,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 
 ## Perfiles de compilación
 
-`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L77-L83 "[profile.release]"):
+`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L87-L93 "[profile.release]"):
 
 | Opción | Efecto | Coste |
 |--------|--------|-------|
@@ -109,7 +109,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 | `panic = "abort"` | Un pánico termina el proceso sin desenrollar la pila | No se puede capturar un pánico |
 | `strip = true` | Elimina símbolos del binario | Trazas de fallo menos legibles |
 
-Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L85-L87 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
+Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L95-L97 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
 
 > [!IMPORTANT]
 > **No hay JIT ni calentamiento.** En Java, el rendimiento depende de lo que el JIT haya optimizado en ejecución. En Rust, todo se decide al compilar: el binario rinde igual en la primera petición que en la millonésima, y el perfil de compilación es tu principal palanca.
@@ -138,7 +138,7 @@ Hay cuatro ideas nuevas en tres líneas:
 3. **`const fn`** se puede evaluar **en tiempo de compilación**. Java no tiene nada parecido: sus constantes `static final` se inicializan al cargar la clase.
 4. **`#[must_use]`** hace que el compilador avise si alguien llama a la función y descarta el resultado.
 
-El binario del catálogo la usa en su [`main`](../../services/catalog/src/main.rs#L28-L31 "any(|arg| arg =="):
+El binario del catálogo la usa en su [`main`](../../services/catalog/src/main.rs#L56-L59 "any(|arg| arg =="):
 
 ```rust
 fn main() {

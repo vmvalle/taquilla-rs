@@ -8,7 +8,7 @@
 //! (`/bookings/{id}`), never the path with the id in it. Every distinct
 //! label value is a new time series in Prometheus.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use axum::extract::{MatchedPath, Request};
 use axum::middleware::Next;
@@ -18,14 +18,29 @@ use metrics_exporter_prometheus::{Matcher, PrometheusBuilder, PrometheusHandle};
 /// Latency buckets, in seconds: from 5 ms to 5 s.
 const LATENCY_BUCKETS: [f64; 10] = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0];
 
+/// How often the recorder's housekeeping runs.
+const UPKEEP_PERIOD: Duration = Duration::from_secs(5);
+
 /// Installs the global recorder and returns the handle that renders it.
+/// Must run inside the Tokio runtime: it starts the upkeep task.
 ///
 /// # Errors
 /// If a recorder was already installed.
 pub fn install() -> anyhow::Result<PrometheusHandle> {
-    Ok(PrometheusBuilder::new()
+    let handle = PrometheusBuilder::new()
         .set_buckets_for_metric(Matcher::Suffix("_seconds".into()), &LATENCY_BUCKETS)?
-        .install_recorder()?)
+        .install_recorder()?;
+    // Without an HTTP listener of its own, nobody else does the recorder's
+    // housekeeping (draining histogram samples into their buckets).
+    let upkeep = handle.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(UPKEEP_PERIOD);
+        loop {
+            tick.tick().await;
+            upkeep.run_upkeep();
+        }
+    });
+    Ok(handle)
 }
 
 /// Axum middleware: counts every request and measures its latency, by

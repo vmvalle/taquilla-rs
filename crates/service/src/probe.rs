@@ -28,7 +28,10 @@ pub async fn get(port: u16, path: &str) -> anyhow::Result<()> {
     let response = tokio::time::timeout(Duration::from_secs(2), exchange)
         .await
         .context("no answer within 2 s")??;
-    let status_line = response.split(|&byte| byte == b'\n').next().unwrap_or_default();
+    let status_line = response
+        .split(|&byte| byte == b'\n')
+        .next()
+        .unwrap_or_default();
     let status_line = String::from_utf8_lossy(status_line);
     if status_line.split_whitespace().nth(1) == Some("200") {
         Ok(())

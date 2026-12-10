@@ -1,9 +1,38 @@
-# Local infrastructure for development and tests.
+# Taquilla in one command (module 16):
 #
-#   docker compose up -d postgres nats
-#   cp .env.example .env
+#   docker compose up -d --build        # everything: ~1 GB of images to build once
+#   docker compose up -d postgres nats  # only the infrastructure, for `cargo run`/tests
 #
-# Module 16 adds the services themselves.
+#   REST gateway  http://localhost:8080      catalog  http://localhost:3000
+#   tickets       http://localhost:3002      Prometheus http://localhost:9090
+#   Jaeger (traces) http://localhost:16686
+#   admin endpoints of booking, payments and notifications: :9091, :9092, :9093
+#
+# The services find each other by name on the compose network. Each one
+# checks its own health with its binary (`service --health`): the images
+# are distroless and have no shell, curl or wget.
+
+x-service: &service
+  build: &build
+    context: .
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgres://taquilla:taquilla@postgres:5432/taquilla
+    NATS_URL: nats://nats:4222
+    LOG_FORMAT: json
+    RUST_LOG: info,sqlx=warn
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+  healthcheck: &health
+    test: ["CMD", "/usr/local/bin/service", "--health"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+  depends_on: &deps
+    postgres:
+      condition: service_healthy
+    nats:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -36,6 +65,58 @@ services:
       retries: 15
     volumes:
       - nats-data:/data
+
+  catalog:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: catalog } }
+    ports: ["3000:3000"]
+
+  booking:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: booking } }
+    ports: ["50051:50051", "9091:9091"]
+
+  gateway:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: gateway } }
+    environment:
+      <<: *env
+      BOOKING_URL: http://booking:50051
+    ports: ["8080:8080"]
+    depends_on:
+      booking:
+        condition: service_healthy
+
+  payments:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: payments } }
+    ports: ["9092:9092"]
+
+  tickets:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: tickets } }
+    environment:
+      <<: *env
+      # A development key, the same as in `.env.example`. In production it
+      # comes from a secrets manager, never from a committed file.
+      TICKETS_KEYS: ${TICKETS_KEYS:-dev:00000000000000000000000000000000000000000000000000000000000000ff}
+    ports: ["3002:3002"]
+
+  notifications:
+    <<: *service
+    build: { <<: *build, args: { SERVICE: notifications } }
+    ports: ["9093:9093"]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports: ["9090:9090"]
+
+  # Receives the spans over OTLP (gRPC, port 4317) and shows them.
+  jaeger:
+    image: jaegertracing/jaeger:2.11.0
+    ports: ["16686:16686"]
 
 volumes:
   postgres-data:

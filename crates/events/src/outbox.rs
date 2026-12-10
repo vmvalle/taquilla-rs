@@ -158,11 +158,9 @@ pub async fn publish_pending<P: Publisher + ?Sized>(
 /// # Errors
 /// If the database fails.
 pub async fn pending(pool: &PgPool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"select count(*) as "pending!" from outbox where published_at is null"#
-    )
-    .fetch_one(pool)
-    .await
+    sqlx::query_scalar!(r#"select count(*) as "pending!" from outbox where published_at is null"#)
+        .fetch_one(pool)
+        .await
 }
 
 /// Runs [`publish_pending`] every `period` until `token` is cancelled. A

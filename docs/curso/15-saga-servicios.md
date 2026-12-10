@@ -53,7 +53,7 @@ El anexo [La saga paso a paso](saga.md) dibuja el camino feliz y cada compensaci
 
 Cada servicio es un binario con su consumidor duradero, su registro en `processed_events` y sus tablas, creadas en [`0005_saga.sql`](../../migrations/0005_saga.sql#L7-L15 "create table charges"). Todos comparten una base de datos para simplificar el curso, pero cada uno toca solo lo suyo. En producción cada uno tendría la suya, y los eventos serían lo único que los une.
 
-El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L146-L168 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L20-L52 "async fn main()") cabe en una pantalla:
+El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L148-L170 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L48-L89 "async fn main()") cabe en una pantalla:
 
 ```rust
 let pool = connect_postgres(&require_env("DATABASE_URL")?).await?;
@@ -93,9 +93,9 @@ Si la pasarela no contesta, el error deshace la transacción (también la fila) 
 
 ### `booking`: decidir y compensar
 
-[`BookingHandler`](../../services/booking/src/saga.rs#L41-L91 "impl BookingHandler") recibe los eventos de `payments` y `tickets`. Para aplicarlos dentro de la transacción del consumidor, el almacén expone funciones que reciben la conexión: [`settle_payment`](../../services/booking/src/store.rs#L449-L475 "pub async fn settle_payment"), [`cancel_in`](../../services/booking/src/store.rs#L477-L528 "pub async fn cancel_in") e [`issue_in`](../../services/booking/src/store.rs#L530-L549 "pub async fn issue_in"). Los métodos de `BookingStore` que usa gRPC abren su transacción y llaman a esas mismas funciones.
+[`BookingHandler`](../../services/booking/src/saga.rs#L41-L91 "impl BookingHandler") recibe los eventos de `payments` y `tickets`. Para aplicarlos dentro de la transacción del consumidor, el almacén expone funciones que reciben la conexión: [`settle_payment`](../../services/booking/src/store.rs#L454-L480 "pub async fn settle_payment"), [`cancel_in`](../../services/booking/src/store.rs#L482-L533 "pub async fn cancel_in") e [`issue_in`](../../services/booking/src/store.rs#L535-L554 "pub async fn issue_in"). Los métodos de `BookingStore` que usa gRPC abren su transacción y llaman a esas mismas funciones.
 
-`settle_payment` devuelve un [`Settlement`](../../services/booking/src/store.rs#L437-L447 "pub enum Settlement"), no un error, cuando el pago no se puede aplicar:
+`settle_payment` devuelve un [`Settlement`](../../services/booking/src/store.rs#L442-L452 "pub enum Settlement"), no un error, cuando el pago no se puede aplicar:
 
 ```rust
 match current_state(&booking, now) {
@@ -136,7 +136,7 @@ pub fn verify(&self, code: &str) -> Result<Uuid, InvalidCode> {
 - **Rotación de claves.** [`parse`](../../services/tickets/src/signing.rs#L70-L101 "pub fn parse") lee `TICKETS_KEYS` (`k2:hex,k1:hex`). La primera firma y todas verifican: al rotar, las entradas ya vendidas siguen valiendo ([test](../../services/tickets/src/signing.rs#L182-L192 "fn rotation_keeps_old_tickets_valid")).
 - **Claves fuera del código**, de 32 bytes como mínimo. Y un [`impl Debug`](../../services/tickets/src/signing.rs#L57-L67 "impl std::fmt::Debug for SigningKeys") escrito a mano que imprime los identificadores de las claves, nunca los secretos. `#[derive(Debug)]` los habría volcado en el primer log.
 
-[`validate`](../../services/tickets/src/api.rs#L129-L169 "async fn validate") es la puerta: primero la firma, sin tocar la base (una entrada falsa no cuesta ni una consulta), y después un único `update`:
+[`validate`](../../services/tickets/src/api.rs#L130-L176 "async fn validate") es la puerta: primero la firma, sin tocar la base (una entrada falsa no cuesta ni una consulta), y después un único `update`:
 
 ```sql
 update tickets set used_at = now()
@@ -155,7 +155,7 @@ Si dos puertas leen la misma entrada a la vez, PostgreSQL bloquea la fila durant
 Los fallos interesantes de un sistema distribuido (duplicados, desorden, caídas) son difíciles de provocar con el bus real. El crate [`taquilla-saga-tests`](../../tests/saga/src/lib.rs) monta los cuatro consumidores sobre una base y un **bus en proceso** que controla el test: [`Saga::settle`](../../tests/saga/src/lib.rs#L235-L263 "pub async fn settle") publica el outbox en un `Vec` y entrega cada evento a quien lo escucha, hasta que no queda nada.
 
 > [!IMPORTANT]
-> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L20-L29 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L195-L233 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
+> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L21-L30 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L195-L233 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
 
 Las pruebas de [`tests/saga.rs`](../../tests/saga/tests/saga.rs):
 
@@ -189,6 +189,8 @@ La pasarela con guion, [`ScriptedGateway`](../../tests/saga/src/lib.rs#L60-L128 
 - `BookingStore::confirm_payment` publica `BookingPaid`, y `cancel` delega en `cancel_in`.
 - `payments` dejó de ser el programa de práctica del capítulo 09, que pasa a [`examples/charge_queue.rs`](../../services/payments/examples/charge_queue.rs).
 - `bus` separa `connect_optional`, `spawn_relay` y `spawn_consumer`.
+
+> **Así evolucionó.** En el [capítulo 16](16-observabilidad-produccion.md), los `main` de los cuatro servicios leen un `struct Config` con `config::from_env`, `init_tracing` se convierte en `telemetry::init` (logs JSON y trazas OTLP), cada servicio publica `/health`, `/ready` y `/metrics`, y cada mensaje del bus se procesa dentro de un *span* con su `correlation_id`.
 
 ## Pruébalo tú
 
@@ -271,4 +273,4 @@ Experimentos:
 
 ---
 
-Anterior: [14 · Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md) · [Índice](README.md) · Siguiente: 16 · Observabilidad y producción
+Anterior: [14 · Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md) · [Índice](README.md) · Siguiente: [16 · Observabilidad y producción](16-observabilidad-produccion.md)

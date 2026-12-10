@@ -163,7 +163,7 @@ Los [tests de la API](../../services/catalog/tests/api.rs) cubren lista vacía, 
 
 ## Arranque y apagado ordenado
 
-[`main`](../../services/catalog/src/main.rs#L26-L69 "async fn main()") carga el catálogo de `data/seed.json` (desde el capítulo 11, en PostgreSQL si hay `DATABASE_URL`), abre el puerto y sirve hasta recibir una señal:
+[`main`](../../services/catalog/src/main.rs#L54-L111 "async fn main()") carga el catálogo de `data/seed.json` (desde el capítulo 11, en PostgreSQL si hay `DATABASE_URL`), abre el puerto y sirve hasta recibir una señal:
 
 ```rust
 axum::serve(listener, app(state))
@@ -171,7 +171,9 @@ axum::serve(listener, app(state))
     .await?;
 ```
 
-[`shutdown_signal`](../../services/catalog/src/main.rs#L119-L148 "async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`); en el capítulo 16 se centralizará.
+[`shutdown_signal`](../../crates/service/src/lib.rs#L58-L81 "pub async fn shutdown_signal") espera Ctrl+C o `SIGTERM`, la señal que envían Docker y Kubernetes para parar un contenedor. Al recibirla, el servidor deja de aceptar conexiones y termina las peticiones en curso. La configuración llega por variables de entorno (`CATALOG_ADDR`, `CATALOG_SEED`).
+
+> **Así evolucionó.** En el [capítulo 16](16-observabilidad-produccion.md), `shutdown_signal` pasó al crate común `taquilla-service` (la usan los seis servicios) y las variables de entorno se leen a un `struct Config` validado al arrancar.
 
 ```bash
 cargo run -p taquilla-catalog

@@ -12,7 +12,9 @@ use serde::Deserialize;
 use taquilla_events::bus;
 use taquilla_notifications::{CONSUMER, NotificationsHandler, SUBJECTS};
 use taquilla_service::admin::{self, Checks};
-use taquilla_service::{Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry};
+use taquilla_service::{
+    Secret, config, connect_postgres, probe, prometheus, shutdown_signal, telemetry,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Settings, from environment variables of the same name in capitals.
@@ -55,9 +57,16 @@ async fn main() -> anyhow::Result<()> {
     };
     let admin = admin::serve(&config.admin_addr, checks, token.clone().cancelled_owned()).await?;
     // No relay: this service writes no events.
-    let consumer = bus::spawn_consumer(js, CONSUMER, &SUBJECTS, pool, NotificationsHandler, token.clone())
-        .await
-        .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
+    let consumer = bus::spawn_consumer(
+        js,
+        CONSUMER,
+        &SUBJECTS,
+        pool,
+        NotificationsHandler,
+        token.clone(),
+    )
+    .await
+    .map_err(|error| anyhow::anyhow!("cannot start the consumer: {error}"))?;
     tracing::info!("notifications running");
 
     shutdown_signal().await;
