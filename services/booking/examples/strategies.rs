@@ -19,7 +19,9 @@ use anyhow::Context;
 use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use taquilla_booking::{BookingConfig, BookingRequest, BookingStore, MIGRATOR, Strategy};
+use taquilla_booking::{
+    BookingConfig, BookingRequest, BookingStore, MIGRATOR, Strategy, inventory,
+};
 use taquilla_catalog::PgRepository;
 use taquilla_catalog::repository::CatalogRepository;
 use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
@@ -63,7 +65,7 @@ async fn main() -> anyhow::Result<()> {
         ] {
             let (show, ids) = publish(&pool, sessions, places).await?;
             let outcome = run(&pool, strategy, &ids).await;
-            cleanup(&pool, show).await?;
+            cleanup(&pool, show, &ids).await?;
             print_row(scenario, strategy, &outcome);
         }
     }
@@ -96,6 +98,9 @@ async fn publish(
             .collect(),
     };
     let id = show.id;
+    // The catalog stores it; booking stocks its sessions, as its consumer
+    // would when the `ShowPublished` event arrived.
+    inventory::stock_show(pool, &show).await?;
     PgRepository::new(pool.clone()).publish(show).await?;
     Ok((id, ids))
 }
@@ -163,13 +168,16 @@ async fn run(pool: &PgPool, strategy: Strategy, sessions: &[SessionId]) -> Outco
     outcome
 }
 
-async fn cleanup(pool: &PgPool, show: ShowId) -> anyhow::Result<()> {
-    sqlx::query(
-        "delete from bookings where session_id in (select id from sessions where show_id = $1)",
-    )
-    .bind(show.as_uuid())
-    .execute(pool)
-    .await?;
+async fn cleanup(pool: &PgPool, show: ShowId, sessions: &[SessionId]) -> anyhow::Result<()> {
+    let ids: Vec<Uuid> = sessions.iter().map(|id| *id.as_uuid()).collect();
+    sqlx::query("delete from bookings where session_id = any($1)")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
+    sqlx::query("delete from inventory where session_id = any($1)")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
     sqlx::query("delete from shows where id = $1")
         .bind(show.as_uuid())
         .execute(pool)

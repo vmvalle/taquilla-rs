@@ -53,7 +53,7 @@ El anexo [La saga paso a paso](saga.md) dibuja el camino feliz y cada compensaci
 
 Cada servicio es un binario con su consumidor duradero, su registro en `processed_events` y sus tablas, creadas en [`0005_saga.sql`](../../migrations/0005_saga.sql#L7-L15 "create table charges"). Todos comparten una base de datos para simplificar el curso, pero cada uno toca solo lo suyo. En producción cada uno tendría la suya, y los eventos serían lo único que los une.
 
-El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L148-L170 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L48-L89 "async fn main()") cabe en una pantalla:
+El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L150-L172 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L48-L89 "async fn main()") cabe en una pantalla:
 
 ```rust
 let pool = connect_postgres(&require_env("DATABASE_URL")?).await?;
@@ -93,7 +93,7 @@ Si la pasarela no contesta, el error deshace la transacción (también la fila) 
 
 ### `booking`: decidir y compensar
 
-[`BookingHandler`](../../services/booking/src/saga.rs#L41-L91 "impl BookingHandler") recibe los eventos de `payments` y `tickets`. Para aplicarlos dentro de la transacción del consumidor, el almacén expone funciones que reciben la conexión: [`settle_payment`](../../services/booking/src/store.rs#L454-L480 "pub async fn settle_payment"), [`cancel_in`](../../services/booking/src/store.rs#L482-L533 "pub async fn cancel_in") e [`issue_in`](../../services/booking/src/store.rs#L535-L554 "pub async fn issue_in"). Los métodos de `BookingStore` que usa gRPC abren su transacción y llaman a esas mismas funciones.
+[`BookingHandler`](../../services/booking/src/saga.rs#L45-L100 "impl BookingHandler") recibe los eventos de `payments` y `tickets` (y, desde la versión 1.2.0, el `ShowPublished` del catálogo, con el que da de alta las sesiones en su inventario). Para aplicarlos dentro de la transacción del consumidor, el almacén expone funciones que reciben la conexión: [`settle_payment`](../../services/booking/src/store.rs#L454-L480 "pub async fn settle_payment"), [`cancel_in`](../../services/booking/src/store.rs#L482-L533 "pub async fn cancel_in") e [`issue_in`](../../services/booking/src/store.rs#L535-L554 "pub async fn issue_in"). Los métodos de `BookingStore` que usa gRPC abren su transacción y llaman a esas mismas funciones.
 
 `settle_payment` devuelve un [`Settlement`](../../services/booking/src/store.rs#L442-L452 "pub enum Settlement"), no un error, cuando el pago no se puede aplicar:
 
@@ -110,7 +110,7 @@ match current_state(&booking, now) {
 
 El dinero ya se cobró, así que rechazar el evento no arreglaría nada: hay que devolverlo. `current_state` considera caducada una reserva pendiente cuyo plazo ha vencido aunque el trabajo de expiración aún no haya pasado.
 
-La compensación por pago rechazado es `cancel_in`. Si la reserva ya estaba cancelada o caducada, la transición es inválida y el *handler* lo trata como hecho: las plazas ya volvieron. **Compensar dos veces no devuelve plazas dos veces**, porque la comprobación de estado y el `update sessions` van en la misma transacción, con la fila bloqueada.
+La compensación por pago rechazado es `cancel_in`. Si la reserva ya estaba cancelada o caducada, la transición es inválida y el *handler* lo trata como hecho: las plazas ya volvieron. **Compensar dos veces no devuelve plazas dos veces**, porque la comprobación de estado y el `update inventory` van en la misma transacción, con la fila bloqueada.
 
 > [!IMPORTANT]
 > **Un `match` que obliga a decidir.** El *handler* de `booking` termina con `_ => Ok(())`, pero los de dentro no tienen comodín: `Settlement` tiene tres variantes y las tres están escritas. Si mañana se añadiera `Settlement::PartiallyPaid`, el compilador señalaría cada `match` que no la contempla. En Java, un `switch` sobre un `enum` sin `default` solo avisa (y desde Java 21, con *sealed* y *pattern matching*, también obliga). En Rust, la exhaustividad es la regla para todos los `enum`, y los errores son valores (`Result<Settlement, BookingError>`), así que el compilador también ve qué fallos se están ignorando.
@@ -152,10 +152,10 @@ Si dos puertas leen la misma entrada a la vez, PostgreSQL bloquea la fila durant
 
 ## Probar una saga
 
-Los fallos interesantes de un sistema distribuido (duplicados, desorden, caídas) son difíciles de provocar con el bus real. El crate [`taquilla-saga-tests`](../../tests/saga/src/lib.rs) monta los cuatro consumidores sobre una base y un **bus en proceso** que controla el test: [`Saga::settle`](../../tests/saga/src/lib.rs#L235-L263 "pub async fn settle") publica el outbox en un `Vec` y entrega cada evento a quien lo escucha, hasta que no queda nada.
+Los fallos interesantes de un sistema distribuido (duplicados, desorden, caídas) son difíciles de provocar con el bus real. El crate [`taquilla-saga-tests`](../../tests/saga/src/lib.rs) monta los cuatro consumidores sobre una base y un **bus en proceso** que controla el test: [`Saga::settle`](../../tests/saga/src/lib.rs#L254-L282 "pub async fn settle") publica el outbox en un `Vec` y entrega cada evento a quien lo escucha, hasta que no queda nada.
 
 > [!IMPORTANT]
-> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L21-L30 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L195-L233 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
+> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L21-L30 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L214-L252 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
 
 Las pruebas de [`tests/saga.rs`](../../tests/saga/tests/saga.rs):
 
@@ -168,7 +168,7 @@ Las pruebas de [`tests/saga.rs`](../../tests/saga/tests/saga.rs):
 | [`an_event_that_overtakes_its_booking_is_retried`](../../tests/saga/tests/saga.rs#L172-L222 "async fn an_event_that_overtakes_its_booking_is_retried") | Desorden: `PaymentRejected` llega antes de que la reserva sea visible; falla sin dejar rastro y el reintento funciona |
 | [`every_booking_converges_and_the_invariants_hold`](../../tests/saga/tests/saga.rs#L224-L273 "async fn every_booking_converges_and_the_invariants_hold") | Dieciséis compradores, rechazos y caducidades mezclados: todas las reservas terminan en un estado final |
 
-Al final de cada una se comprueban los invariantes con [`violations`](../../tests/saga/src/lib.rs#L266-L310 "pub async fn violations"), cuatro consultas SQL que deben devolver cero filas:
+Al final de cada una se comprueban los invariantes con [`violations`](../../tests/saga/src/lib.rs#L285-L329 "pub async fn violations"), cuatro consultas SQL que deben devolver cero filas:
 
 ```text
 entradas por sesión ≤ aforo de la sesión
@@ -177,7 +177,7 @@ reserva emitida ⇔ tiene exactamente `quantity` entradas
 reserva pagada o emitida ⇔ su cobro está confirmado
 ```
 
-La pasarela con guion, [`ScriptedGateway`](../../tests/saga/src/lib.rs#L60-L128 "pub struct ScriptedGateway .. impl PaymentGateway for ScriptedGateway"), rechaza las reservas que se le indican y cuenta cada cobro. Suelta su `Mutex` **antes** de construir el futuro: lo mismo que el capítulo 14 explicaba sobre `Send`, ahora en código.
+La pasarela con guion, [`ScriptedGateway`](../../tests/saga/src/lib.rs#L79-L147 "pub struct ScriptedGateway .. impl PaymentGateway for ScriptedGateway"), rechaza las reservas que se le indican y cuenta cada cobro. Suelta su `Mutex` **antes** de construir el futuro: lo mismo que el capítulo 14 explicaba sobre `Send`, ahora en código.
 
 **Reinicio con NATS real.** [`tests/restart.rs`](../../tests/saga/tests/restart.rs#L35-L142 "async fn payments_restarts_mid_batch_without_losing_or_repeating_charges") publica veinte `SeatsReserved` en JetStream, arranca el consumidor de `payments`, lo para tras unos pocos cobros y lo vuelve a arrancar con el **mismo nombre duradero**. Al final hay veinte cobros y la pasarela recibió exactamente veinte llamadas. Los mensajes que el primer arranque había recibido y no confirmó vuelven tras `ack_wait`, y `processed_events` impide procesar dos veces los que sí terminó.
 
@@ -189,6 +189,7 @@ La pasarela con guion, [`ScriptedGateway`](../../tests/saga/src/lib.rs#L60-L128 
 - `BookingStore::confirm_payment` publica `BookingPaid`, y `cancel` delega en `cancel_in`.
 - `payments` dejó de ser el programa de práctica del capítulo 09, que pasa a [`examples/charge_queue.rs`](../../services/payments/examples/charge_queue.rs).
 - `bus` separa `connect_optional`, `spawn_relay` y `spawn_consumer`.
+- En la versión 1.2.0 las plazas vendidas pasaron de `sessions.sold`, del catálogo, a la tabla `inventory` de booking. Los tests de la saga lo reflejan: antes de vender, [`session`](../../tests/saga/src/lib.rs#L36-L77 "pub async fn session") publica el espectáculo y entrega su `ShowPublished` al consumidor `booking`, como haría el bus.
 
 > **Así evolucionó.** En el [capítulo 16](16-observabilidad-produccion.md), los `main` de los cuatro servicios leen un `struct Config` con `config::from_env`, `init_tracing` se convierte en `telemetry::init` (logs JSON y trazas OTLP), cada servicio publica `/health`, `/ready` y `/metrics`, y cada mensaje del bus se procesa dentro de un *span* con su `correlation_id`.
 

@@ -198,7 +198,9 @@ impl CatalogRepository for PgRepository {
 
         // Announced in the same transaction (chapter 14): published to the
         // bus later by the relay, but only if the show was stored.
-        let event = DomainEvent::ShowPublished { show_id: show.id };
+        // It carries capacity and price of every session: booking keeps its
+        // own copy of what it sells instead of reading these tables.
+        let event = DomainEvent::show_published(&show);
         outbox::enqueue(&mut tx, &[Envelope::new(event, None, Utc::now())]).await?;
 
         tx.commit().await?;

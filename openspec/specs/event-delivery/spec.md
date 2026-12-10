@@ -48,3 +48,10 @@ Un mensaje ilegible SHALL ir a `taquilla.dlq.<consumidor>` sin reintentos; uno q
 #### Scenario: Mensaje venenoso primero
 - **WHEN** llegan un evento que siempre falla, tres buenos y un JSON roto
 - **THEN** los tres buenos se aplican una vez, y la DLQ recibe dos mensajes con motivo «failed 3 times» y «unreadable message»
+
+### Requirement: Consumidor actualizable
+Arrancar un consumidor duradero SHALL crearlo si no existe o actualizar su configuración si existe, de modo que un tema añadido a su lista MUST recibirse sin borrar el consumidor.
+
+#### Scenario: Tema nuevo
+- **WHEN** el consumidor `booking` ya existía con tres temas y arranca con cuatro
+- **THEN** recibe también los mensajes del cuarto tema

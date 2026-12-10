@@ -219,30 +219,6 @@ async fn publishing_announces_the_show(pool: PgPool) {
     );
 }
 
-/// The safety net of the schema: even a buggy `update` cannot sell more
-/// places than the session has.
-#[sqlx::test(migrator = "taquilla_catalog::repository::MIGRATOR")]
-#[ignore = "needs PostgreSQL"]
-async fn the_database_refuses_to_oversell(pool: PgPool) {
-    let repo = PgRepository::new(pool.clone());
-    repo.publish(festival()).await.unwrap();
-
-    let error = sqlx::query("update sessions set sold = capacity + 1 where id = $1")
-        .bind(id(10))
-        .execute(&pool)
-        .await
-        .unwrap_err();
-    let error = error.as_database_error().expect("a database error");
-    assert_eq!(error.constraint(), Some("sold_within_capacity"));
-
-    let sold_out = sqlx::query("update sessions set sold = capacity where id = $1")
-        .bind(id(10))
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(sold_out.rows_affected(), 1);
-}
-
 /// Rows are checked on the way in: a capacity that does not match its
 /// layout is reported, not silently served.
 #[sqlx::test(migrator = "taquilla_catalog::repository::MIGRATOR")]

@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use taquilla_domain::show::{Show, ShowKind};
 use taquilla_domain::{BookingId, SessionId, ShowId};
 use uuid::Uuid;
 
@@ -53,6 +54,8 @@ impl<T> Envelope<T> {
 ///
 /// Events carry the minimum a consumer needs, not a snapshot of the whole
 /// entity: a snapshot would tie every consumer to the producer's model.
+/// `ShowPublished` carries a little more than an id because booking keeps
+/// its own copy of what it sells (*event-carried state transfer*).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum DomainEvent {
@@ -60,6 +63,11 @@ pub enum DomainEvent {
     ShowPublished {
         /// The show.
         show_id: ShowId,
+        /// What booking needs to sell each session. Added in 1.2.0:
+        /// `default` reads older events, which only had the id, as an empty
+        /// list.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sessions: Vec<PublishedSession>,
     },
     /// Places were held for a booking; payment can start.
     SeatsReserved {
@@ -135,7 +143,74 @@ pub enum DomainEvent {
     },
 }
 
+/// One session of a published show, as booking needs it to sell places:
+/// how many there are, at what price, and the kind of show for the pricing
+/// policy. Nothing about the layout, the date or the venue, which booking
+/// does not use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishedSession {
+    /// The session.
+    pub session_id: SessionId,
+    /// Kind of its show.
+    pub kind: ShowKind,
+    /// Places for sale.
+    pub capacity: u32,
+    /// Base price of a ticket, in euro cents.
+    pub price_cents: i64,
+}
+
+impl PublishedSession {
+    /// Every session of `show`.
+    #[must_use]
+    pub fn of(show: &Show) -> Vec<Self> {
+        show.sessions
+            .iter()
+            .map(|session| Self {
+                session_id: session.id,
+                kind: show.kind,
+                capacity: session.capacity.total(),
+                price_cents: session.price.cents(),
+            })
+            .collect()
+    }
+}
+
 impl DomainEvent {
+    /// The `ShowPublished` event of `show`, with every session.
+    ///
+    /// ```
+    /// # use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
+    /// # use taquilla_domain::{Money, SessionId, ShowId};
+    /// # use taquilla_events::DomainEvent;
+    /// # use uuid::Uuid;
+    /// let show = Show {
+    ///     id: ShowId::from(Uuid::nil()),
+    ///     title: "Jazz".into(),
+    ///     kind: ShowKind::Concert,
+    ///     city: "Madrid".into(),
+    ///     venue: "Sala Galileo".into(),
+    ///     description: None,
+    ///     sessions: vec![Session {
+    ///         id: SessionId::from(Uuid::nil()),
+    ///         starts_at: chrono::DateTime::UNIX_EPOCH,
+    ///         price: Money::from_cents(2_000),
+    ///         capacity: Capacity::General { capacity: 300 },
+    ///     }],
+    /// };
+    /// let DomainEvent::ShowPublished { sessions, .. } = DomainEvent::show_published(&show) else {
+    ///     unreachable!()
+    /// };
+    /// assert_eq!(sessions[0].capacity, 300);
+    /// assert_eq!(sessions[0].price_cents, 2_000);
+    /// ```
+    #[must_use]
+    pub fn show_published(show: &Show) -> Self {
+        Self::ShowPublished {
+            show_id: show.id,
+            sessions: PublishedSession::of(show),
+        }
+    }
+
     /// Subject on the bus: `taquilla.<service>.<event>`. Consumers subscribe
     /// to exact subjects or to patterns like `taquilla.booking.>`.
     #[must_use]
@@ -224,6 +299,16 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// A `ShowPublished` written before 1.2.0 only had the id.
+    #[test]
+    fn reads_an_older_show_published_without_sessions() {
+        let old = json!({ "type": "show_published", "data": { "show_id": booking() } });
+        let event: DomainEvent = serde_json::from_value(old).unwrap();
+        assert!(
+            matches!(event, DomainEvent::ShowPublished { sessions, .. } if sessions.is_empty())
+        );
     }
 
     #[test]

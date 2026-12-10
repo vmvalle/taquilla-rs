@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select capacity, sold from sessions where id = $1",
+  "query": "select capacity, sold from inventory where session_id = $1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "capacity"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "sold"
           }
         }
@@ -36,5 +36,5 @@
       false
     ]
   },
-  "hash": "f9d45a9911943133bbb734f2a84e25ae9a112147b4c24512ef15278000412ef9"
+  "hash": "c0385648b8089cd7871d45ea60f8fbe1e830936841f4fb6fe07214576e4f8177"
 }

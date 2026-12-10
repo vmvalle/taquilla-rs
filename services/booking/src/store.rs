@@ -380,7 +380,7 @@ impl BookingStore {
         session: SessionId,
     ) -> Result<SessionAvailability, BookingError> {
         let row = sqlx::query!(
-            "select capacity, sold from sessions where id = $1",
+            "select capacity, sold from inventory where session_id = $1",
             session.as_uuid()
         )
         .fetch_optional(&self.pool)
@@ -510,7 +510,7 @@ pub async fn cancel_in(
     // The status check above makes this run once per booking: cancelling
     // twice can never give the places back twice.
     let session = sqlx::query!(
-        "update sessions set sold = sold - $2 where id = $1 returning capacity, sold",
+        "update inventory set sold = sold - $2 where session_id = $1 returning capacity, sold",
         booking.session.as_uuid(),
         i32::try_from(booking.quantity).unwrap_or(0),
     )
@@ -635,11 +635,10 @@ async fn take_atomic(
     places: i32,
 ) -> Result<Taken, BookingError> {
     let row = sqlx::query!(
-        r#"update sessions s
-              set sold = s.sold + $2
-             from shows sh
-            where s.id = $1 and sh.id = s.show_id and s.sold + $2 <= s.capacity
-        returning s.capacity, s.sold - $2 as "sold_before!", s.price_cents, sh.kind"#,
+        r#"update inventory
+              set sold = sold + $2
+            where session_id = $1 and sold + $2 <= capacity
+        returning capacity, sold - $2 as "sold_before!", price_cents, kind"#,
         session.as_uuid(),
         places,
     )
@@ -660,7 +659,7 @@ async fn take_atomic(
     }
 }
 
-/// B. **Pessimistic lock.** `for update` locks the session row until the
+/// B. **Pessimistic lock.** `for update` locks the session's inventory row until the
 /// transaction ends: other bookings of the same session queue up behind it.
 /// Rust can then read, decide and write safely, at the price of holding the
 /// lock for two round trips.
@@ -670,10 +669,10 @@ async fn take_pessimistic(
     places: i32,
 ) -> Result<Taken, BookingError> {
     let row = sqlx::query!(
-        "select s.capacity, s.sold, s.price_cents, sh.kind
-           from sessions s join shows sh on sh.id = s.show_id
-          where s.id = $1
-            for update of s",
+        "select capacity, sold, price_cents, kind
+           from inventory
+          where session_id = $1
+            for update",
         session.as_uuid(),
     )
     .fetch_optional(&mut *tx)
@@ -685,7 +684,7 @@ async fn take_pessimistic(
         return Err(insufficient(places, row.capacity - row.sold));
     }
     sqlx::query!(
-        "update sessions set sold = sold + $2 where id = $1",
+        "update inventory set sold = sold + $2 where session_id = $1",
         session.as_uuid(),
         places,
     )
@@ -714,9 +713,9 @@ async fn take_optimistic(
 ) -> Result<Taken, BookingError> {
     for attempt in 0..=max_retries {
         let row = sqlx::query!(
-            "select s.capacity, s.sold, s.version, s.price_cents, sh.kind
-               from sessions s join shows sh on sh.id = s.show_id
-              where s.id = $1",
+            "select capacity, sold, version, price_cents, kind
+               from inventory
+              where session_id = $1",
             session.as_uuid(),
         )
         .fetch_optional(&mut *tx)
@@ -728,8 +727,8 @@ async fn take_optimistic(
             return Err(insufficient(places, row.capacity - row.sold));
         }
         let updated = sqlx::query!(
-            "update sessions set sold = sold + $2, version = version + 1
-              where id = $1 and version = $3",
+            "update inventory set sold = sold + $2, version = version + 1
+              where session_id = $1 and version = $3",
             session.as_uuid(),
             places,
             row.version,
@@ -757,7 +756,7 @@ async fn take_optimistic(
 /// Explains why the conditional update matched no row.
 async fn why_not(tx: &mut PgConnection, session: SessionId, places: i32) -> BookingError {
     let available = sqlx::query_scalar!(
-        "select capacity - sold from sessions where id = $1",
+        "select capacity - sold from inventory where session_id = $1",
         session.as_uuid()
     )
     .fetch_optional(&mut *tx)

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into inventory (session_id, kind, capacity, price_cents)\n         select * from unnest($1::uuid[], $2::text[], $3::int4[], $4::int8[])\n         on conflict (session_id) do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Int4Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5dd11d952c06ec508522cec2e97b645cea4b78b828b8c5134320daf0d66ff2df"
+}

@@ -14,7 +14,8 @@ session=00000000-0000-4000-8000-00000000a017
 sql() { docker compose exec -T postgres psql -U taquilla -d bench -tAc "$1"; }
 
 sql "delete from bookings where session_id = '$session';
-     update sessions set sold = 0, capacity = $capacity,
+     update inventory set sold = 0, capacity = $capacity where session_id = '$session';
+     update sessions set capacity = $capacity,
        layout = '{\"type\": \"general\", \"layout\": {\"capacity\": $capacity}}'
      where id = '$session'" >/dev/null
 
@@ -27,5 +28,5 @@ trap 'kill $gateway $booking 2>/dev/null' EXIT
 until curl -sf localhost:9091/ready >/dev/null && curl -sf localhost:8080/ready >/dev/null; do sleep 0.1; done
 
 python3 bench/load/opening.py --requests "$requests" --workers 64 --quantity "$quantity"
-echo "database: sold=$(sql "select sold from sessions where id = '$session'") capacity=$capacity" \
+echo "database: sold=$(sql "select sold from inventory where session_id = '$session'") capacity=$capacity" \
      "bookings=$(sql "select count(*) from bookings where session_id = '$session'")"

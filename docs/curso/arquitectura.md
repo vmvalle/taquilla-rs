@@ -13,7 +13,7 @@ Lo que puede confundir es que todo vive en un único repositorio, que es un [wor
 | Código | Bibliotecas de `crates/`: dominio, contratos gRPC, eventos y arranque común | La lógica de cada servicio, en `services/<nombre>` |
 | Ejecución | Nada | Proceso, memoria, hilos, imagen Docker y puerto |
 | Contratos | `.proto` de gRPC y el formato de los eventos | — |
-| Datos | Un único servidor PostgreSQL, para simplificar el curso | Cada servicio tiene sus propias tablas (con una excepción, ver más abajo) |
+| Datos | Un único servidor PostgreSQL, para simplificar el curso | Cada servicio tiene sus propias tablas y ninguno escribe en las de otro |
 | Despliegue | Un `docker-compose.yml` para levantarlo todo | Cada servicio arranca, falla y se reinicia por separado |
 
 > [!NOTE]
@@ -65,7 +65,7 @@ Las flechas continuas son llamadas **síncronas**: quien llama espera la respues
 |------------|----------|---------|---------|---------|--------|----------|
 | [`catalog`](../../services/catalog/src/main.rs#L1-L12 "//! Catalog service") | Espectáculos y sesiones: alta, listado, búsqueda y detalle | REST `:3000` | `ShowPublished` | — | `shows`, `sessions` | 10, 11 |
 | [`gateway`](../../services/gateway/src/main.rs#L1-L7 "//! Public REST gateway") | Única puerta pública para reservar: traduce REST a gRPC y la disponibilidad a SSE | REST + SSE `:8080` | — | — | ninguna | 13 |
-| [`booking`](../../services/booking/src/main.rs#L1-L10 "//! Booking service") | Reserva plazas sin sobreventa, expira las reservas pendientes y orquesta su ciclo de vida | gRPC `:50051` | `SeatsReserved`, `BookingPaid`, `BookingExpired`, `BookingCancelled`, `RefundRequested` | `PaymentConfirmed`, `PaymentRejected`, `TicketIssued` | `bookings` (y `sessions.sold`) | 12, 13, 15 |
+| [`booking`](../../services/booking/src/main.rs#L1-L10 "//! Booking service") | Reserva plazas sin sobreventa, expira las reservas pendientes y orquesta su ciclo de vida | gRPC `:50051` | `SeatsReserved`, `BookingPaid`, `BookingExpired`, `BookingCancelled`, `RefundRequested` | `ShowPublished`, `PaymentConfirmed`, `PaymentRejected`, `TicketIssued` | `inventory`, `bookings` | 12, 13, 15 |
 | [`payments`](../../services/payments/src/main.rs#L1-L8 "//! Payments service") | Cobra y reembolsa una vez por reserva | solo eventos | `PaymentConfirmed`, `PaymentRejected`, `PaymentRefunded` | `SeatsReserved`, `RefundRequested`, `BookingCancelled` | `charges` | 09, 15 |
 | [`tickets`](../../services/tickets/src/main.rs#L1-L9 "//! Tickets service") | Emite entradas con QR firmado y las valida en la puerta, una sola vez | REST `:3002` y eventos | `TicketIssued` | `BookingPaid` | `tickets` | 15 |
 | [`notifications`](../../services/notifications/src/main.rs#L1-L8 "//! Notifications service") | Registra el aviso que recibiría el comprador | solo eventos | — | `TicketIssued`, `BookingCancelled`, `BookingExpired`, `PaymentRefunded` | `notifications` | 15 |
@@ -100,11 +100,11 @@ Y las bibliotecas que comparten:
 
 ## Comunicación asíncrona: eventos en NATS JetStream
 
-Cada evento es un [`DomainEvent`](../../crates/events/src/event.rs#L46-L136 "pub enum DomainEvent") dentro de un sobre (`Envelope`) con su id, la fecha y el `correlation_id` de la petición que lo causó. El subject indica qué servicio lo produce: [`taquilla.<servicio>.<evento>`](../../crates/events/src/event.rs#L139-L155 "pub const fn subject").
+Cada evento es un [`DomainEvent`](../../crates/events/src/event.rs#L47-L144 "pub enum DomainEvent") dentro de un sobre (`Envelope`) con su id, la fecha y el `correlation_id` de la petición que lo causó. El subject indica qué servicio lo produce: [`taquilla.<servicio>.<evento>`](../../crates/events/src/event.rs#L214-L230 "pub const fn subject").
 
 | Evento | Subject | Lo publica | Lo consumen |
 |--------|---------|------------|-------------|
-| `ShowPublished` | `taquilla.catalog.show_published` | `catalog` | nadie todavía: queda en el stream para futuros consumidores |
+| `ShowPublished` | `taquilla.catalog.show_published` | `catalog` | `booking`, que da de alta las sesiones en su inventario |
 | `SeatsReserved` | `taquilla.booking.seats_reserved` | `booking` | `payments` |
 | `PaymentConfirmed` | `taquilla.payments.payment_confirmed` | `payments` | `booking` |
 | `PaymentRejected` | `taquilla.payments.payment_rejected` | `payments` | `booking` |
@@ -180,14 +180,39 @@ Todos los servicios usan el mismo PostgreSQL y las mismas [migraciones](../../mi
 | Tablas | Dueño |
 |--------|-------|
 | `shows`, `sessions` | `catalog` |
-| `bookings` | `booking` |
+| `inventory`, `bookings` | `booking` |
 | `charges` | `payments` |
 | `tickets` | `tickets` |
 | `notifications` | `notifications` |
 | `outbox`, `processed_events` | todos: cada servicio escribe sus eventos y su progreso como consumidor |
 
-> [!WARNING]
-> **La excepción: el aforo.** `booking` lee y actualiza la columna `sessions.sold` del catálogo dentro de la misma transacción que crea la reserva. Así, el [capítulo 12](12-concurrencia-reservas.md) puede enseñar las estrategias de bloqueo de PostgreSQL contra una única fila de aforo. En una arquitectura de microservicios estricta, `booking` tendría su propia base de datos con su propio inventario, que se rellenaría a partir de los eventos `ShowPublished` del catálogo. Es la primera pieza que separaríamos para llevar Taquilla a producción.
+Ninguna consulta de un servicio une sus tablas con las de otro. Por eso pasar a una base de datos por servicio solo cambiaría la cadena de conexión de cada uno.
+
+### Cómo sabe `booking` qué vender
+
+El catálogo es el dueño de los espectáculos y sus sesiones; `booking` es el dueño de las plazas vendidas. Para vender, `booking` necesita de cada sesión el aforo, el precio base y el tipo de espectáculo (para la política de precio). No los lee de las tablas del catálogo ni se los pide en cada reserva: le llegan **dentro del evento** `ShowPublished`, que lleva una [`PublishedSession`](../../crates/events/src/event.rs#L146-L160 "pub struct PublishedSession") por sesión, y [`inventory::stock`](../../services/booking/src/inventory.rs#L15-L59 "pub async fn stock") las guarda en su tabla `inventory`.
+
+```mermaid
+sequenceDiagram
+    actor O as Organizador
+    participant C as catalog
+    participant N as NATS JetStream
+    participant B as booking
+    O->>C: POST /shows (REST)
+    C->>C: shows + sessions + outbox, en una transacción
+    C--)N: ShowPublished (aforo, precio y tipo de cada sesión)
+    N--)B: entrega al consumidor booking
+    B->>B: insert into inventory, on conflict do nothing
+    Note over B: desde aquí la sesión se puede reservar
+```
+
+- **Transferencia de estado en el evento.** El evento lleva lo que el consumidor necesita, no todo el espectáculo. Así `booking` vende aunque el catálogo esté caído, y el catálogo no recibe una llamada por cada compra en plena apertura de venta.
+- **Idempotente.** Si el evento llega dos veces, `on conflict do nothing` deja la fila como estaba y no reinicia las ventas.
+- **Consistencia eventual.** Entre que el catálogo guarda la sesión y `booking` recibe el evento pasan milisegundos; en ese hueco, reservar devuelve `SessionNotFound`. Es el precio de no compartir tablas, y en este caso es asumible.
+- **El catálogo no necesita las ventas.** Su campo `available` es el aforo publicado; la disponibilidad en directo la da `booking` por el SSE del `gateway`. Si algún día el catálogo quisiera mostrar «quedan pocas», consumiría los eventos de `booking` y guardaría su propia copia, en el mismo sentido inverso.
+
+> [!NOTE]
+> **Así evolucionó.** Hasta la versión 1.2.0, `booking` actualizaba la columna `sessions.sold` del catálogo: dos servicios compartían un dato que cambia en cada venta. La migración [`0006_booking_inventory.sql`](../../migrations/0006_booking_inventory.sql#L8-L20 "create table inventory") creó `inventory`, copió en ella las ventas existentes y quitó `sold` de `sessions`. Las estrategias de bloqueo del [capítulo 12](12-concurrencia-reservas.md) no cambiaron: ahora bloquean la fila de `inventory`.
 
 ## Observabilidad
 
@@ -226,7 +251,7 @@ La definición completa está en [`docker-compose.yml`](../../docker-compose.yml
 
 | En el curso | En producción |
 |-------------|---------------|
-| Un PostgreSQL para todos | Una base de datos por servicio; `booking` con su propio inventario alimentado por eventos |
+| Un PostgreSQL para todos, con tablas separadas por dueño | Una base de datos por servicio: basta con dar a cada uno su propia `DATABASE_URL` y repartir las migraciones |
 | `catalog` y `tickets` expuestos directamente | Todo detrás de un balanceador o *API gateway* con TLS, autenticación y límites de peticiones |
 | Pasarela de pago simulada en `payments` | Integración real, con sus propios reintentos e idempotencia |
 | `notifications` solo registra el aviso | Envío real de correo o *push* |

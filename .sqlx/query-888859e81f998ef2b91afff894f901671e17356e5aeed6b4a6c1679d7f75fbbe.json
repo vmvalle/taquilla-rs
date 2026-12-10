@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select s.capacity, s.sold, s.version, s.price_cents, sh.kind\n               from sessions s join shows sh on sh.id = s.show_id\n              where s.id = $1",
+  "query": "select capacity, sold, price_cents, kind\n           from inventory\n          where session_id = $1\n            for update",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "capacity"
           }
         }
@@ -20,40 +20,29 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "sold"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "version",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "sessions",
-            "name": "version"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "price_cents",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "sessions",
+            "table": "inventory",
             "name": "price_cents"
           }
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "kind",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "shows",
+            "table": "inventory",
             "name": "kind"
           }
         }
@@ -68,9 +57,8 @@
       false,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "5007a6fa997013b7305a00b80988ac913a403ae9e35ea05759999811e0c97716"
+  "hash": "888859e81f998ef2b91afff894f901671e17356e5aeed6b4a6c1679d7f75fbbe"
 }

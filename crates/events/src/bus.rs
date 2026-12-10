@@ -52,6 +52,11 @@ pub async fn ensure_stream(
 /// A durable pull consumer named `name` that receives `subjects`. Durable:
 /// `JetStream` remembers what it acknowledged, across restarts.
 ///
+/// Created **or updated**: when a new version of a service listens to one
+/// more subject, the existing consumer takes the new filter and keeps its
+/// position. (Until 1.2.0 this was `get_or_create_consumer`, which returns
+/// an existing consumer untouched, so a new subject was silently ignored.)
+///
 /// # Errors
 /// If the stream does not exist or the consumer cannot be created.
 pub async fn durable_consumer(
@@ -61,16 +66,13 @@ pub async fn durable_consumer(
 ) -> Result<PullConsumer, async_nats::Error> {
     let stream = js.get_stream(STREAM).await?;
     let consumer = stream
-        .get_or_create_consumer(
-            name,
-            jetstream::consumer::pull::Config {
-                durable_name: Some(name.into()),
-                filter_subjects: subjects.iter().map(|&s| s.to_owned()).collect(),
-                // Wait this long for an ack before delivering again.
-                ack_wait: Duration::from_secs(30),
-                ..Default::default()
-            },
-        )
+        .create_consumer(jetstream::consumer::pull::Config {
+            durable_name: Some(name.into()),
+            filter_subjects: subjects.iter().map(|&s| s.to_owned()).collect(),
+            // Wait this long for an ack before delivering again.
+            ack_wait: Duration::from_secs(30),
+            ..Default::default()
+        })
         .await?;
     Ok(consumer)
 }

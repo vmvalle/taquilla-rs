@@ -31,7 +31,7 @@
 
 ## El sobre y el catálogo de eventos
 
-El crate nuevo [`taquilla-events`](../../crates/events/src/lib.rs) empieza por lo que viaja. [`Envelope<T>`](../../crates/events/src/event.rs#L12-L30 "pub struct Envelope") es el sobre, igual para todos los eventos:
+El crate nuevo [`taquilla-events`](../../crates/events/src/lib.rs) empieza por lo que viaja. [`Envelope<T>`](../../crates/events/src/event.rs#L13-L31 "pub struct Envelope") es el sobre, igual para todos los eventos:
 
 ```rust
 pub struct Envelope<T> {
@@ -43,7 +43,7 @@ pub struct Envelope<T> {
 }
 ```
 
-Es genérico sobre el contenido: en el bus viaja `Envelope<DomainEvent>`, pero un test podría envolver cualquier cosa serializable. [`DomainEvent`](../../crates/events/src/event.rs#L46-L136 "pub enum DomainEvent") enumera todo lo que Taquilla anuncia:
+Es genérico sobre el contenido: en el bus viaja `Envelope<DomainEvent>`, pero un test podría envolver cualquier cosa serializable. [`DomainEvent`](../../crates/events/src/event.rs#L47-L144 "pub enum DomainEvent") enumera todo lo que Taquilla anuncia:
 
 ```compare
 --- java
@@ -74,18 +74,21 @@ En JSON, la variante va en `"type"` y sus campos en `"data"`:
  "data": {"type": "booking_expired", "data": {"booking_id": "…"}}}
 ```
 
-Es el mismo *adjacent tagging* que usó `Capacity` en el capítulo 06. Cada evento sabe a qué tema del bus va con [`subject`](../../crates/events/src/event.rs#L139-L155 "pub const fn subject"), con la forma `taquilla.<servicio>.<evento>`. Es un `match` sin brazo comodín: si mañana se añade una variante, el compilador señala `subject` y cualquier otro `match` hasta que la atiendas.
+Es el mismo *adjacent tagging* que usó `Capacity` en el capítulo 06. Cada evento sabe a qué tema del bus va con [`subject`](../../crates/events/src/event.rs#L214-L230 "pub const fn subject"), con la forma `taquilla.<servicio>.<evento>`. Es un `match` sin brazo comodín: si mañana se añade una variante, el compilador señala `subject` y cualquier otro `match` hasta que la atiendas.
 
 **Los eventos llevan lo mínimo.** `SeatsReserved` dice qué reserva, qué sesión, cuántas plazas y cuánto cobrar. No lleva una foto de toda la reserva: eso ataría a cada consumidor al modelo interno de `booking`.
 
+Hay una excepción pensada. Desde la versión 1.2.0, `ShowPublished` lleva, por cada sesión, su aforo, su precio base y el tipo de espectáculo ([`PublishedSession`](../../crates/events/src/event.rs#L146-L160 "pub struct PublishedSession")). Es la **transferencia de estado en el evento** (*event-carried state transfer*): `booking` necesita esos datos para vender y los guarda en su propia tabla `inventory`, así que no tiene que leer las tablas del catálogo ni llamarlo en cada reserva. Se transporta solo lo que el consumidor necesita, no el espectáculo entero.
+
 ### Evolucionar un evento
 
-[Los tests de `event.rs`](../../crates/events/src/event.rs#L158-L242 "mod tests") fijan las reglas:
+[Los tests de `event.rs`](../../crates/events/src/event.rs#L233-L327 "mod tests") fijan las reglas:
 
-- **Añadir un campo opcional es compatible.** `expires_at` llegó después de la primera versión. Con `#[serde(default)]`, un JSON antiguo sin ese campo se lee como `None` (test [`reads_an_older_event_without_the_new_optional_fields`](../../crates/events/src/event.rs#L199-L227 "fn reads_an_older_event_without_the_new_optional_fields")).
+- **Añadir un campo opcional es compatible.** `expires_at` llegó después de la primera versión. Con `#[serde(default)]`, un JSON antiguo sin ese campo se lee como `None` (test [`reads_an_older_event_without_the_new_optional_fields`](../../crates/events/src/event.rs#L274-L302 "fn reads_an_older_event_without_the_new_optional_fields")).
+- **Añadir una lista también.** Las sesiones de `ShowPublished` llegaron en la 1.2.0 con `#[serde(default, skip_serializing_if = "Vec::is_empty")]`: un evento antiguo se lee con la lista vacía (test [`reads_an_older_show_published_without_sessions`](../../crates/events/src/event.rs#L304-L312 "fn reads_an_older_show_published_without_sessions")).
 - **Renombrar o quitar un campo rompe** a quien lo lea. Si hace falta, se crea un evento nuevo.
 - **`version` sube cuando cambia el significado**, no cuando se añade un campo opcional.
-- **Un tipo desconocido es un error**, no un valor silencioso (test [`an_unknown_event_type_is_an_error`](../../crates/events/src/event.rs#L229-L233 "fn an_unknown_event_type_is_an_error")). El consumidor lo tratará como mensaje ilegible.
+- **Un tipo desconocido es un error**, no un valor silencioso (test [`an_unknown_event_type_is_an_error`](../../crates/events/src/event.rs#L314-L318 "fn an_unknown_event_type_is_an_error")). El consumidor lo tratará como mensaje ilegible.
 
 ## El problema: guardar y luego publicar
 
@@ -111,7 +114,7 @@ sequenceDiagram
     participant N as NATS JetStream
     G->>S: reserve
     S->>P: begin
-    S->>P: update sessions / insert bookings
+    S->>P: update inventory / insert bookings
     S->>P: insert into outbox (SeatsReserved)
     S->>P: commit
     loop cada 250 ms
@@ -129,7 +132,7 @@ sequenceDiagram
 | Reservar | `SeatsReserved` | [`BookingStore::reserve`](../../services/booking/src/store.rs#L211-L303 "pub async fn reserve") |
 | Cancelar | `BookingCancelled` | [`BookingStore::cancel`](../../services/booking/src/store.rs#L332-L349 "pub async fn cancel") |
 | Caducar | `BookingExpired` | [`release_expired`](../../services/booking/src/expiration.rs#L29-L111 "pub async fn release_expired") |
-| Publicar un espectáculo | `ShowPublished` | [`PgRepository::publish`](../../services/catalog/src/repository/postgres.rs#L150-L206 "async fn publish(&self, show: Show)") |
+| Publicar un espectáculo | `ShowPublished` | [`PgRepository::publish`](../../services/catalog/src/repository/postgres.rs#L150-L208 "async fn publish(&self, show: Show)") |
 
 Una reserva repetida con la misma clave de idempotencia, o una que falla por falta de aforo, no escribe nada: el evento solo existe si el cambio existe. `release_expired`, que en el capítulo 12 era una sola sentencia sin transacción explícita, ahora abre una para que la expiración y sus eventos vayan juntos. La CTE devuelve además los identificadores de las reservas caducadas (`array_agg(id)`).
 
@@ -161,7 +164,7 @@ tx.commit().await?;
 - **Se para en el primer fallo.** Lo publicado hasta ahí se marca y el resto espera a la siguiente pasada. Si siguiera adelante, un evento posterior adelantaría a uno anterior.
 - **Al menos una vez.** Si el proceso muere después de publicar y antes del `commit`, esos eventos siguen pendientes y se publicarán otra vez. Por eso los consumidores tienen que ser idempotentes.
 
-[`relay`](../../crates/events/src/outbox.rs#L166-L208 "pub async fn relay") repite la pasada cada 250 ms con el esquema de siempre (`interval`, `select!`, `CancellationToken`). Si una pasada llena el lote, vuelve enseguida en lugar de esperar al siguiente tic: hay más pendientes. [`connect_optional`](../../crates/events/src/bus.rs#L115-L132 "pub async fn connect_optional") conecta si hay `NATS_URL`, y [`spawn_relay`](../../crates/events/src/bus.rs#L134-L146 "pub fn spawn_relay") arranca el *relay*. Sin ella, los eventos esperan en la tabla, lo cual es inofensivo: un *relay* arrancado más tarde los publica todos. El `main` de [`booking`](../../services/booking/src/main.rs#L60-L174 "async fn main()") y el de `catalog` cancelan el *token* al apagarse y **esperan** a que el *relay* termine su pasada.
+[`relay`](../../crates/events/src/outbox.rs#L166-L208 "pub async fn relay") repite la pasada cada 250 ms con el esquema de siempre (`interval`, `select!`, `CancellationToken`). Si una pasada llena el lote, vuelve enseguida en lugar de esperar al siguiente tic: hay más pendientes. [`connect_optional`](../../crates/events/src/bus.rs#L117-L134 "pub async fn connect_optional") conecta si hay `NATS_URL`, y [`spawn_relay`](../../crates/events/src/bus.rs#L136-L148 "pub fn spawn_relay") arranca el *relay*. Sin ella, los eventos esperan en la tabla, lo cual es inofensivo: un *relay* arrancado más tarde los publica todos. El `main` de [`booking`](../../services/booking/src/main.rs#L60-L174 "async fn main()") y el de `catalog` cancelan el *token* al apagarse y **esperan** a que el *relay* termine su pasada.
 
 > [!IMPORTANT]
 > **Futuros que tienen que ser `Send`.** [`Publisher::publish`](../../crates/events/src/outbox.rs#L71-L78 "pub trait Publisher") devuelve `impl Future<Output = ...> + Send`. El *relay* corre en `tokio::spawn` sobre un *runtime* multihilo: entre un `.await` y el siguiente, la tarea puede continuar en **otro hilo**. Así que todo lo que el futuro guarda a través de un `.await` tiene que poder cambiar de hilo. Si una implementación mantuviera un `std::sync::MutexGuard` vivo mientras espera, su futuro no sería `Send` y **no compilaría**. Por eso el bus falso de los tests suelta el candado antes de devolver el futuro. En Java no existe esta comprobación: un `CompletableFuture` continúa en el hilo que toque, y si llevaba un candado de `synchronized` lo descubres en producción.
@@ -171,8 +174,8 @@ tx.commit().await?;
 NATS a secas reparte mensajes a quien esté escuchando en ese momento, y si nadie escucha se pierden. **JetStream** añade almacenamiento. [`bus.rs`](../../crates/events/src/bus.rs) contiene las tres piezas:
 
 1. **Un *stream*.** [`ensure_stream`](../../crates/events/src/bus.rs#L33-L50 "pub async fn ensure_stream") crea `TAQUILLA`, que guarda todo lo que se publique en `taquilla.>` (`>` significa «uno o más niveles»). Es idempotente: cada servicio lo llama al arrancar.
-2. **Un publicador con deduplicación.** [`JetStreamPublisher`](../../crates/events/src/bus.rs#L92-L110 "impl Publisher for JetStreamPublisher") pone en la cabecera `Nats-Msg-Id` el `id` del evento. Si el *relay* republica un evento dentro de la ventana de 2 minutos (`duplicate_window`), JetStream lo guarda una sola vez. Reduce los duplicados, pero no los elimina: un evento republicado tres minutos después sí entra.
-3. **Consumidores duraderos.** [`durable_consumer`](../../crates/events/src/bus.rs#L52-L76 "pub async fn durable_consumer") crea un consumidor *pull* con nombre. JetStream recuerda qué ha confirmado: si el servicio se cae y vuelve, sigue donde lo dejó. Es el equivalente de un *consumer group* de Kafka.
+2. **Un publicador con deduplicación.** [`JetStreamPublisher`](../../crates/events/src/bus.rs#L94-L112 "impl Publisher for JetStreamPublisher") pone en la cabecera `Nats-Msg-Id` el `id` del evento. Si el *relay* republica un evento dentro de la ventana de 2 minutos (`duplicate_window`), JetStream lo guarda una sola vez. Reduce los duplicados, pero no los elimina: un evento republicado tres minutos después sí entra.
+3. **Consumidores duraderos.** [`durable_consumer`](../../crates/events/src/bus.rs#L52-L78 "pub async fn durable_consumer") crea un consumidor *pull* con nombre. JetStream recuerda qué ha confirmado: si el servicio se cae y vuelve, sigue donde lo dejó. Es el equivalente de un *consumer group* de Kafka. Usa `create_consumer`, que crea el consumidor o actualiza su configuración: si una versión nueva del servicio escucha un tema más, el consumidor que ya existía lo adopta al arrancar.
 
 La publicación tiene **dos `.await`**: el primero envía el mensaje y el segundo espera a que el *stream* confirme que lo ha guardado. Solo entonces el *relay* marca la fila.
 
@@ -237,7 +240,7 @@ Taquilla publica en orden (el *relay* se para en el primer fallo), pero los cons
 
 ## Tests
 
-- **Ida y vuelta JSON**, con un evento antiguo y uno desconocido: [`event.rs`](../../crates/events/src/event.rs#L158-L242 "mod tests"), sin infraestructura.
+- **Ida y vuelta JSON**, con un evento antiguo y uno desconocido: [`event.rs`](../../crates/events/src/event.rs#L233-L327 "mod tests"), sin infraestructura.
 - **Outbox y *relay* contra PostgreSQL** en [`tests/outbox.rs`](../../crates/events/tests/outbox.rs): [una transacción deshecha no deja evento](../../crates/events/tests/outbox.rs#L41-L52 "async fn a_rolled_back_transaction_leaves_no_event"); y [con el bus caído los eventos se acumulan, y al volver se publican en orden](../../crates/events/tests/outbox.rs#L91-L119 "async fn the_relay_keeps_events_while_the_bus_is_down_and_publishes_them_in_order"), con un [bus falso](../../crates/events/tests/outbox.rs#L54-L60 "struct FakeBus") que acepta N mensajes y luego falla.
 - **Idempotencia:** [el mismo evento dos veces aplica el efecto una vez](../../crates/events/tests/outbox.rs#L154-L171 "async fn a_duplicate_event_is_applied_once_per_consumer"), y [un *handler* que falla no deja rastro](../../crates/events/tests/outbox.rs#L173-L191 "async fn a_failed_handler_records_nothing_so_the_retry_runs_it_again"). El efecto de prueba es real: el *handler* escribe otro evento en el outbox, y un `rollback` lo tiene que deshacer.
 - **De punta a punta con NATS** en [`tests/nats.rs`](../../crates/events/tests/nats.rs#L66-L158 "async fn events_travel_once_and_bad_ones_end_in_the_dead_letter_queue"): outbox → *relay* → JetStream → consumidor. Comprueba que un evento republicado se deduplica, que un mensaje ilegible y uno que siempre falla acaban en la DLQ con su motivo, y que los tres buenos se aplican una vez cada uno aunque el venenoso vaya el primero.
@@ -252,6 +255,8 @@ Taquilla publica en orden (el *relay* se para en el primer fallo), pero los cons
 - `docker-compose.yml` tiene un servicio `nats` con JetStream, y el CI lo arranca en el trabajo `database`.
 
 > **Así evolucionó.** En el [capítulo 15](15-saga-servicios.md), `DomainEvent` gana `BookingPaid`, `RefundRequested` y `PaymentRefunded`, y `BookingCancelled` un campo opcional `reason`: justo la regla de evolución de este capítulo. El arranque del bus se separa en `connect_optional`, `spawn_relay` y `spawn_consumer`, porque los servicios nuevos consumen además de publicar.
+
+> **Así evolucionó.** En la versión 1.2.0 `ShowPublished` lleva las sesiones y `booking` lo consume para llenar su inventario (ver la [página de arquitectura](arquitectura.md)). Al añadir ese tema apareció un fallo silencioso: `durable_consumer` usaba `get_or_create_consumer`, que devuelve el consumidor existente **sin aplicar la configuración nueva**, así que el consumidor `booking` de una instalación anterior habría seguido escuchando solo sus tres temas, sin error. Ahora usa `create_consumer`, que crea o actualiza.
 
 ## Pruébalo tú
 
