@@ -25,6 +25,48 @@
 | Lambdas (capturan variables *effectively final*) | Closures que capturan por referencia, por referencia mutable o por valor |
 | Jackson + anotaciones | `serde` + `#[derive(Serialize, Deserialize)]` + atributos `#[serde(...)]` |
 
+## Tres ideas antes de empezar
+
+**Colecciones.** Son las de Java con otros nombres, y viven en `std::collections` (salvo `Vec`, que está siempre disponible). La diferencia es de *ownership*: una colección es **dueña** de sus elementos. Meter un valor lo mueve dentro, y al liberar la colección se liberan todos.
+
+| Necesito... | Colección | Coste típico |
+|-------------|-----------|--------------|
+| Una lista ordenada por posición | `Vec<T>` | Acceso por índice O(1); añadir al final O(1) |
+| Buscar por clave | `HashMap<K, V>` | O(1); sin orden |
+| Buscar por clave y recorrer en orden | `BTreeMap<K, V>` | O(log n); ordenado por clave |
+| Un conjunto sin duplicados | `HashSet<T>` / `BTreeSet<T>` | Como sus mapas |
+| Una cola por los dos extremos | `VecDeque<T>` | O(1) en ambos extremos |
+
+**Iteradores.** Un iterador es cualquier valor con un método `next()` que devuelve `Some(elemento)` o `None` cuando se acaba. Sobre esa única operación se construyen dos familias de métodos, y distinguirlas es la clave del capítulo:
+
+```mermaid
+flowchart LR
+    source["Fuente<br/>shows.iter()"] --> a1["Adaptador<br/>.filter(...)"] --> a2["Adaptador<br/>.map(...)"] --> consumer["Consumidor<br/>.collect()"]
+    consumer -. "pide un elemento con next()" .-> a2
+    a2 -. "next()" .-> a1
+    a1 -. "next()" .-> source
+```
+
+| | Adaptadores | Consumidores |
+|-|-------------|--------------|
+| Qué devuelven | Otro iterador | Un resultado final |
+| Cuándo trabajan | **Nunca** por sí solos: son perezosos | Al llamarlos: tiran de la cadena elemento a elemento |
+| Ejemplos | `map`, `filter`, `take`, `skip`, `zip`, `enumerate`, `flat_map`, `rev` | `collect`, `count`, `sum`, `min`, `max`, `find`, `any`, `all`, `fold`, un bucle `for` |
+| En los `Stream` de Java | Operaciones intermedias | Operaciones terminales |
+
+Cada elemento recorre la cadena entera antes de que se pida el siguiente. No se crea una lista después de `filter` y otra después de `map`.
+
+**serde.** Es la biblioteca de serialización de Rust, y su nombre viene de *SERialize/DEserialize*. Hace el papel de Jackson con un diseño en dos mitades: tus tipos describen su forma una vez, y un crate aparte por formato sabe leer y escribir esa forma.
+
+```mermaid
+flowchart LR
+    types["Tus tipos<br/>#[derive(Serialize, Deserialize)]"] <--> model(["Modelo de datos de serde<br/>mapas, secuencias, cadenas, números"])
+    model <--> json["serde_json<br/>JSON"]
+    model <--> other["otros crates<br/>YAML, TOML, variables de entorno"]
+```
+
+En el curso verás serde con JSON (aquí y en la API REST), con columnas `jsonb` de PostgreSQL (capítulo 11), con los eventos del bus (capítulo 14) y con variables de entorno (capítulo 16), siempre con los mismos `derive`.
+
 ## El catálogo
 
 [`Catalog`](../../crates/domain/src/catalog.rs#L86-L96 "pub struct Catalog") guarda los espectáculos en tres colecciones:

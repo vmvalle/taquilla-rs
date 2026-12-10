@@ -31,6 +31,70 @@ Empieza la fase B. El primer servicio de verdad es `payments`: cobra reservas a 
 | `ExecutorService.shutdown()` + `awaitTermination` | `CancellationToken` + esperar las tareas |
 | Pool para tareas bloqueantes | `tokio::task::spawn_blocking` |
 
+## Por qué async, y qué es Tokio
+
+Un servicio pasa casi todo su tiempo **esperando**: a la base de datos, a otro servicio, a la pasarela de pago. La pregunta es qué hace el hilo mientras espera.
+
+| Modelo | Mientras espera | 10.000 esperas a la vez | En Java |
+|--------|-----------------|-------------------------|---------|
+| Un hilo por petición | El hilo queda bloqueado, ocupando su pila (del orden de 1 MB) | 10.000 hilos del sistema operativo | Tomcat clásico, `ExecutorService` |
+| Asíncrono | La tarea se aparta y el hilo atiende a otra | Unos pocos hilos y 10.000 tareas de pocos cientos de bytes | Hilos virtuales (Java 21), WebFlux |
+
+Rust resuelve el segundo modelo con tres piezas. Las dos primeras están en el lenguaje; la tercera es una biblioteca:
+
+| Pieza | Qué es | Quién la aporta |
+|-------|--------|-----------------|
+| `Future` | Un valor que representa un cálculo que **todavía no ha terminado** | La biblioteca estándar |
+| `async` / `.await` | Sintaxis para escribir futures como si fuera código secuencial | El lenguaje |
+| *Runtime* | El programa que ejecuta los futures: reparte tareas entre hilos y las despierta cuando llega lo que esperaban | Una biblioteca: **Tokio** |
+
+**Tokio** es el runtime asíncrono más usado de Rust, y sobre él están construidas las bibliotecas del resto del curso: Axum (HTTP), SQLx (base de datos), Tonic (gRPC) y el cliente de NATS. Además del planificador trae temporizadores, red asíncrona, canales y semáforos. El atributo `#[tokio::main]` sobre `async fn main()` arranca el runtime y ejecuta `main` dentro de él.
+
+```mermaid
+flowchart LR
+    spawn(["tokio::spawn(future)"]) --> queue["Cola de tareas<br/>listas para avanzar"]
+    queue -->|"un hilo libre<br/>coge una"| workers["Hilos de trabajo<br/>uno por núcleo"]
+    workers -->|"llega a un .await que<br/>aún no puede terminar"| waiting["Tareas esperando<br/>la base de datos, 200 ms,<br/>un mensaje..."]
+    waiting -->|"el reactor avisa:<br/>ya llegó lo que esperaba"| queue
+    workers -->|"la tarea termina"| done(["resultado en<br/>su JoinHandle"])
+```
+
+El **reactor** es la parte del runtime que habla con el sistema operativo: le pide que avise cuando llegue un dato por la red o venza un temporizador, y entonces devuelve la tarea a la cola.
+
+Una **tarea** es un future que se le entrega al runtime con `tokio::spawn`. Es el equivalente de un hilo virtual: muy barata, y miles de ellas comparten unos pocos hilos reales. Cada `.await` es un punto donde la tarea puede apartarse para dejar el hilo a otra. Entre dos `.await`, nadie la interrumpe.
+
+```mermaid
+sequenceDiagram
+    participant R as Runtime (hilo de trabajo)
+    participant F as Future de charge()
+    participant G as Pasarela de pago
+    R->>F: poll: «avanza lo que puedas»
+    F->>G: envía la petición
+    F-->>R: Pending: «estoy esperando, avísame»
+    Note over R: el hilo atiende otras tareas
+    G-->>F: llega la respuesta (el reactor despierta la tarea)
+    R->>F: poll otra vez
+    F-->>R: Ready(resultado)
+```
+
+### Vocabulario del capítulo
+
+| Término | Qué es | En Java |
+|---------|--------|---------|
+| *Future* | Un cálculo pendiente; no avanza si nadie lo sondea | `CompletableFuture`, pero perezoso |
+| `.await` | «Espera este future y dame su resultado»; solo se puede escribir dentro de código `async` | `future.get()`, sin bloquear el hilo |
+| Sondear (*poll*) | Pedirle a un future que avance; lo hace el runtime, casi nunca tú | — |
+| Tarea (*task*) | Un future entregado al runtime con `tokio::spawn`; se ejecuta por su cuenta | Un hilo virtual |
+| `JoinHandle` | Lo que devuelve `spawn`: sirve para esperar el resultado de la tarea | El `Future` que devuelve `submit()` |
+| Canal (*channel*) | Una cola para pasar mensajes entre tareas; `mpsc` significa varios productores y un consumidor | `BlockingQueue` |
+| Contrapresión (*backpressure*) | Que el productor tenga que esperar cuando el consumidor no da abasto | Una cola acotada que bloquea en `put` |
+| Semáforo | Un número fijo de permisos; quien no consigue uno, espera | `Semaphore` |
+| Cancelar | Dejar de sondear un future y soltarlo | `Future.cancel` |
+| Concurrencia / paralelismo | Avanzar varias cosas alternándolas / ejecutarlas a la vez en varios núcleos. Tokio da las dos | — |
+
+> [!NOTE]
+> **¿Hilos o tareas?** Los hilos del capítulo 08 (`std::thread`) siguen sirviendo para trabajo que usa CPU sin parar. Las tareas son para trabajo que **espera**. Un servicio web es casi todo espera, y por eso el resto del curso es asíncrono.
+
 ## Futures perezosos
 
 Una `async fn` no ejecuta nada al llamarla: devuelve un **future**, una máquina de estados que el compilador genera a partir del cuerpo de la función. Avanza solo cuando alguien la *sondea* (`poll`), y quien sondea es el runtime cuando haces `.await` o `tokio::spawn`.
@@ -102,6 +166,18 @@ tasks.spawn(async move {
 });
 ```
 
+```mermaid
+flowchart LR
+    producers["Quien pide cobros"] -->|"send().await<br/>espera si la cola está llena"| channel[["Canal mpsc acotado"]]
+    sem{{"Semáforo<br/>50 permisos"}} -->|"1 · acquire_owned().await<br/>espera un permiso libre"| loop["Bucle de<br/>process_charges"]
+    channel -->|"2 · recv().await<br/>saca una petición"| loop
+    loop -->|"3 · spawn: una tarea por cobro,<br/>con su permiso"| tasks["Tareas en vuelo (JoinSet)<br/>como mucho 50"]
+    tasks -->|"charge().await"| gateway["Pasarela de pago"]
+    tasks -. "al terminar sueltan el permiso" .-> sem
+```
+
+El bucle pide primero el permiso y después la petición: así nunca saca del canal un cobro que todavía no puede atender.
+
 Las piezas:
 
 - **`mpsc::channel(n)` acotado.** Si la cola se retrasa, `send` espera en lugar de acumular peticiones en memoria. Un canal sin límite (`unbounded_channel`) se llena en silencio hasta agotar la memoria.
@@ -125,6 +201,14 @@ let request = tokio::select! {
         None => break,          // todos los emisores se fueron
     },
 };
+```
+
+```mermaid
+flowchart LR
+    select{{"select!"}} --> a["rama 1: shutdown.cancelled()"]
+    select --> b["rama 2: requests.recv()"]
+    a -->|"termina primero"| win["se ejecuta el código de la rama 1"]
+    b -. "se suelta: queda cancelada" .-> drop(["su future deja de existir"])
 ```
 
 La pregunta clave con `select!` es: **¿qué se pierde si esta rama se cancela a medias?** Una rama es *cancel safe* si soltarla antes de terminar no pierde nada. `mpsc::Receiver::recv` lo es: si no llegó a devolver el mensaje, el mensaje sigue en el canal. `Semaphore::acquire_owned` también: si no llegó a obtener el permiso, no se queda con ninguno. En cambio, un future que lee la mitad de un mensaje de un *socket* y se cancela pierde esa mitad. La documentación de Tokio indica en cada método si es *cancel safe*.

@@ -27,6 +27,34 @@
 > [!IMPORTANT]
 > **No hay excepciones.** Una función que puede fallar lo dice en su firma (`-> Result<u32, BookingError>`), y quien llama **no puede ignorarlo**: `Result` está marcado con `#[must_use]` y el compilador avisa si lo descartas. No hay flujo de control oculto ni `finally`: el error es un valor más, que se devuelve, se transforma y se compone como cualquier otro.
 
+## Tres formas de decir «algo no ha ido bien»
+
+Java tiene un mecanismo, la excepción, para situaciones muy distintas. Rust las separa en tres, y elegir bien entre ellas es la mitad del capítulo:
+
+| Situación | Ejemplo en Taquilla | Herramienta | Quien llama... |
+|-----------|---------------------|-------------|----------------|
+| El valor puede no existir, y es normal | Buscar una zona que no está en el aforo | `Option<T>` | decide qué hacer sin valor |
+| La operación puede fallar por una causa esperada | Pedir más entradas de las que quedan | `Result<T, E>` | decide qué hacer con el error, o lo propaga con `?` |
+| El programa ha llegado a un estado que no debería existir | Un índice fuera de rango por un error de lógica | `panic!` | no hace nada: es un bug y hay que arreglarlo |
+
+```mermaid
+flowchart TD
+    start{"¿Puede ocurrir en un<br/>programa correcto?"}
+    start -->|"No: sería un bug"| panic["panic!, unwrap, expect<br/>el hilo se detiene"]
+    start -->|"Sí"| why{"¿Hay que explicar<br/>por qué falló?"}
+    why -->|"No, solo falta el valor"| option["Option&lt;T&gt;<br/>Some(valor) o None"]
+    why -->|"Sí, hay causas distintas"| result["Result&lt;T, E&gt;<br/>Ok(valor) o Err(causa)"]
+```
+
+La diferencia práctica con las excepciones: un `Result` **no salta**. Viaja como valor de retorno por el camino normal del programa. Si una función llama a otra que puede fallar, tiene que hacer algo con ese `Result` en esa misma línea: mirarlo con `match`, transformarlo o pasárselo a su propio llamante con `?`. No hay un `catch` lejano que lo recoja por sorpresa.
+
+Dos nombres de crates aparecen en el capítulo. Los dos son bibliotecas pequeñas que ahorran código repetitivo, no *frameworks*:
+
+| Crate | Qué hace | Dónde se usa |
+|-------|----------|--------------|
+| `thiserror` | Genera el mensaje y las conversiones de **tus** tipos de error a partir de atributos | En bibliotecas, como `taquilla-domain` |
+| `anyhow` | Un tipo de error que acepta cualquier otro y le añade contexto | En el `main` de un programa y en ejemplos |
+
 ## `Result` y el operador `?`
 
 `Result<T, E>` es un enum con dos variantes: `Ok(T)` y `Err(E)`. Podrías tratarlo siempre con `match`, pero el patrón «si es error, devuélvelo; si no, sigue» es tan común que tiene operador propio.
@@ -49,6 +77,14 @@ let requested = match validate_quantity(requested) {
     Ok(value) => value,
     Err(e) => return Err(From::from(e)), // ← la conversión es la clave
 };
+```
+
+```mermaid
+flowchart LR
+    call["validate_quantity(requested)?"] --> check{"¿Qué devolvió?"}
+    check -->|"Ok(valor)"| go["la expresión vale ese valor<br/>y la función continúa"]
+    check -->|"Err(e)"| conv["From::from(e)<br/>convierte el error"]
+    conv --> ret["return Err(...)<br/>la función termina aquí"]
 ```
 
 Fíjate en el `From::from(e)`: `?` **convierte** el error al tipo de error de la función que lo usa. Por eso puedes mezclar errores de distintos tipos siempre que exista la conversión.

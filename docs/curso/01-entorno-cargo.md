@@ -27,6 +27,59 @@
 | Versión de Java en `maven.compiler.release` | Edición en `edition = "2024"` y toolchain en `rust-toolchain.toml` |
 | Bytecode para la JVM | Binario nativo por plataforma, sin runtime ni recolector de basura |
 
+## Las piezas del entorno
+
+En Java montas el entorno con varias herramientas de distintos autores: un JDK, Maven o Gradle, plugins de tests, de formato y de análisis. En Rust todas vienen juntas y las instala `rustup`. Ese conjunto, con una versión concreta del compilador, se llama **toolchain**.
+
+```mermaid
+flowchart LR
+    rustup["rustup<br/>instala y actualiza"] --> toolchain
+    subgraph toolchain ["Toolchain: una versión de Rust"]
+        cargo["cargo<br/>la herramienta diaria"]
+        rustc["rustc<br/>compilador"]
+        clippy["clippy<br/>análisis estático"]
+        rustfmt["rustfmt<br/>formato"]
+        rustdoc["rustdoc<br/>documentación"]
+        cargo --> rustc
+        cargo --> clippy
+        cargo --> rustfmt
+        cargo --> rustdoc
+    end
+    registry[("crates.io<br/>registro de paquetes")] -->|"descarga dependencias"| cargo
+    rustc --> target["target/<br/>binarios nativos"]
+```
+
+Casi nunca llamarás a `rustc`, `clippy` o `rustdoc` directamente: se lo pides a Cargo.
+
+| Quiero... | Comando | En Maven |
+|-----------|---------|----------|
+| Crear un proyecto | `cargo new nombre` | `mvn archetype:generate` |
+| Comprobar que compila, sin generar binario | `cargo check` | — |
+| Compilar | `cargo build` (añade `--release` para optimizar) | `mvn compile` |
+| Compilar y ejecutar | `cargo run` | `mvn exec:java` |
+| Ejecutar los tests | `cargo test` | `mvn test` |
+| Analizar el código | `cargo clippy` | Checkstyle, SpotBugs |
+| Formatear | `cargo fmt` | google-java-format |
+| Generar la documentación | `cargo doc --open` | `mvn javadoc:javadoc` |
+| Añadir una dependencia | `cargo add serde` | Editar el `pom.xml` |
+
+En un workspace con varios crates, `-p nombre` elige uno (`cargo test -p taquilla-domain`) y `--workspace` los recorre todos.
+
+### Vocabulario del capítulo
+
+| Término | Qué es |
+|---------|--------|
+| Toolchain | Compilador, Cargo y herramientas de una versión concreta de Rust |
+| *Crate* | Lo que se compila de una vez: una biblioteca o un ejecutable |
+| Paquete | Un directorio con `Cargo.toml`; contiene uno o varios crates. En la práctica se usan como sinónimos |
+| Workspace | Varios paquetes que se compilan juntos y comparten versiones de dependencias |
+| crates.io | El registro público de paquetes, como Maven Central |
+| *Feature* | Un interruptor de un crate que activa código o dependencias opcionales. Ejemplo: `serde` solo genera código con `features = ["derive"]` |
+| *Lint* | Un aviso del compilador o de Clippy sobre código correcto pero sospechoso o poco idiomático |
+| Edición | El «dialecto» del lenguaje que usa un crate: 2015, 2018, 2021 o 2024 |
+| Perfil | Un conjunto de opciones de compilación: `dev` (rápido de compilar) y `release` (rápido de ejecutar) |
+| `target/` | La carpeta donde Cargo deja todo lo que compila |
+
 ## El toolchain: rustup, rustc y cargo
 
 `rustup` instala y actualiza compiladores (equivale a SDKMAN! para el JDK). `rustc` es el compilador, que rara vez llamarás a mano. `cargo` es la herramienta que usarás a diario.
@@ -81,6 +134,33 @@ El [`Cargo.toml` raíz](../../Cargo.toml#L1-L3 "[workspace]") convierte el repos
 
 - `resolver = "3"` es el resolvedor de dependencias de la edición 2024; tiene en cuenta la versión mínima de Rust (`rust-version`) de cada crate al elegir versiones.
 - `members` usa *globs*: cualquier crate nuevo en `crates/`, `services/` o `tools/` entra solo, sin tocar la raíz.
+
+Así queda el workspace al final del curso. Cada flecha es una dependencia declarada en un `Cargo.toml`: las bibliotecas de `crates/` se compilan dentro de cada servicio que las usa.
+
+```mermaid
+flowchart TB
+    subgraph services ["services/ · binarios, uno por servicio"]
+        catalog
+        booking
+        gateway
+        payments
+        tickets
+        notifications
+    end
+    subgraph crates ["crates/ · bibliotecas compartidas"]
+        domain["taquilla-domain<br/>modelo y reglas, sin I/O"]
+        events["taquilla-events<br/>eventos y bus"]
+        proto["taquilla-proto<br/>contrato gRPC"]
+        service["taquilla-service<br/>arranque común"]
+    end
+    services --> domain
+    services --> service
+    catalog & booking & payments & tickets & notifications --> events
+    booking & gateway --> proto
+    events --> domain
+```
+
+En este capítulo solo existen `taquilla-domain` y `catalog`; el resto llega cuando el curso lo necesita. Además están `crates/basics` (los ejemplos del capítulo 00) y `tools/course-site` (el generador de esta web).
 
 Todos los miembros comparten **un único `Cargo.lock`** y **una única carpeta `target/`**. La primera compilación de dependencias es lenta; las siguientes son incrementales y se reutilizan entre crates.
 
