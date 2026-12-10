@@ -96,7 +96,7 @@ impl Booking for BookingService {
 - **Los mensajes son tipos de transporte**, como los DTO del capítulo 10. Los identificadores llegan como texto y [`parse_id`](../../services/booking/src/grpc.rs#L193-L197 "fn parse_id") los convierte en `SessionId` o `BookingId`. Si el texto no es un UUID, la respuesta es `INVALID_ARGUMENT`.
 - **El resto ya existía.** Las reglas, la transacción y la idempotencia son del capítulo 12. La capa gRPC solo traduce.
 
-Para servir las cuatro llamadas, el almacén ganó [`get`](../../services/booking/src/store.rs#L300-L325 "pub async fn get"), [`cancel`](../../services/booking/src/store.rs#L327-L375 "pub async fn cancel") y [`confirm_payment`](../../services/booking/src/store.rs#L377-L407 "pub async fn confirm_payment"). Los dos últimos bloquean la fila de la reserva (`for update`), para que un pago y una cancelación de la misma reserva no se crucen, y preguntan al dominio si la transición está permitida con [`BookingStatus::check_transition`](../../crates/domain/src/booking.rs#L144-L159 "pub const fn check_transition"). La tabla de transiciones del capítulo 03 sigue en un solo sitio, aunque el estado viva ahora en PostgreSQL.
+Para servir las cuatro llamadas, el almacén ganó [`get`](../../services/booking/src/store.rs#L300-L325 "pub async fn get"), [`cancel`](../../services/booking/src/store.rs#L327-L344 "pub async fn cancel") y [`confirm_payment`](../../services/booking/src/store.rs#L346-L367 "pub async fn confirm_payment"). Los dos últimos bloquean la fila de la reserva (`for update`), para que un pago y una cancelación de la misma reserva no se crucen, y preguntan al dominio si la transición está permitida con [`BookingStatus::check_transition`](../../crates/domain/src/booking.rs#L144-L159 "pub const fn check_transition"). La tabla de transiciones del capítulo 03 sigue en un solo sitio, aunque el estado viva ahora en PostgreSQL.
 
 ## Errores: dominio → gRPC → HTTP
 
@@ -142,9 +142,9 @@ El tipo del *stream* es [`Pin<Box<dyn Stream<...> + Send>>`](../../services/book
 
 ## Arranque: salud, reflexión y correlación
 
-El [`main`](../../services/booking/src/main.rs#L31-L119 "async fn main()") del servicio registra tres servicios en el mismo puerto:
+El [`main`](../../services/booking/src/main.rs#L33-L140 "async fn main()") del servicio registra tres servicios en el mismo puerto:
 
-- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L121-L143 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
+- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L142-L164 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
 - **`tonic-reflection`**: publica el esquema, así que `grpcurl -plaintext localhost:50051 list` funciona sin tener el `.proto`.
 - **`BookingServer`**: el servicio de reservas.
 

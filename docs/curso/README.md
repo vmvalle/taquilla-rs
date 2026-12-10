@@ -50,8 +50,9 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 12 | [Concurrencia y consistencia](12-concurrencia-reservas.md) | `Send`/`Sync`, atómicos y `Ordering`, estrategias de bloqueo, idempotencia, `SKIP LOCKED` | servicio `booking` |
 | 13 | [gRPC con Tonic](13-grpc-tonic.md) | Protocol Buffers, `build.rs`, *streaming*, regla del huérfano, plazos, SSE | `booking` gRPC y `gateway` |
 | 14 | [Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md) | enums con serde, futuros `Send`, idempotencia | outbox, relay a NATS JetStream, consumidores y DLQ |
+| 15 | [Saga y servicios consumidores](15-saga-servicios.md) | exhaustividad de `match`, *dyn compatibility*, tiempo constante, `Debug` a mano | `payments`, `tickets` con QR firmado, `notifications`, pruebas de la saga |
 
-Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md).
+Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md).
 
 ## Convenciones
 

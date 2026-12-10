@@ -1,6 +1,6 @@
 [package]
 name = "taquilla-payments"
-description = "Payments service: simulated gateway, bounded charge queue and booking expiration."
+description = "Payments service: charges and refunds bookings of the sale saga through a simulated gateway."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,11 @@ repository.workspace = true
 
 [dependencies]
 taquilla-domain = { workspace = true, features = ["system-clock"] }
+taquilla-events.workspace = true
+taquilla-service.workspace = true
+anyhow.workspace = true
 chrono.workspace = true
+sqlx.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
 tokio-util = { workspace = true, features = ["rt"] }

@@ -13,6 +13,7 @@ use sqlx::PgPool;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use crate::consumer::{self, Handler, RetryPolicy};
 use crate::outbox::{self, Outgoing, PublishError, Publisher};
 
 /// Name of the stream that stores every Taquilla subject.
@@ -111,29 +112,57 @@ impl Publisher for JetStreamPublisher {
 /// How often an idle relay looks at the outbox.
 pub const RELAY_PERIOD: Duration = Duration::from_millis(250);
 
-/// Starts the outbox relay if `NATS_URL` is set: connects, makes sure the
-/// stream exists and spawns [`outbox::relay`] until `token` is cancelled.
-/// Without `NATS_URL` the events wait in the outbox, which is harmless: a
-/// relay started later publishes them all.
+/// Connects to the NATS of `NATS_URL` and makes sure the stream exists, or
+/// returns `None` if the variable is not set. Without a bus the events wait
+/// in the outbox, which is harmless: a relay started later publishes them.
 ///
 /// # Errors
 /// If `NATS_URL` is set but NATS cannot be reached or set up.
-pub async fn spawn_relay_from_env(
-    pool: PgPool,
-    token: CancellationToken,
-) -> Result<Option<JoinHandle<()>>, async_nats::Error> {
+pub async fn connect_from_env() -> Result<Option<jetstream::Context>, async_nats::Error> {
     let Ok(url) = std::env::var("NATS_URL") else {
         tracing::info!("no NATS_URL: events stay in the outbox");
         return Ok(None);
     };
     let js = connect(&url).await?;
     ensure_stream(&js).await?;
-    tracing::info!(url, "outbox relay started");
-    let publisher = JetStreamPublisher::new(js);
-    Ok(Some(tokio::spawn(outbox::relay(
+    tracing::info!(url, "connected to NATS JetStream");
+    Ok(Some(js))
+}
+
+/// Spawns [`outbox::relay`] until `token` is cancelled.
+pub fn spawn_relay(
+    pool: PgPool,
+    js: jetstream::Context,
+    token: CancellationToken,
+) -> JoinHandle<()> {
+    tokio::spawn(outbox::relay(
         pool,
-        publisher,
+        JetStreamPublisher::new(js),
         RELAY_PERIOD,
         token,
-    ))))
+    ))
+}
+
+/// Creates the durable consumer `name` for `subjects` and spawns
+/// [`consumer::run`] with `handler` until `token` is cancelled.
+///
+/// # Errors
+/// If the consumer cannot be created.
+pub async fn spawn_consumer<H: Handler + 'static>(
+    js: jetstream::Context,
+    name: &'static str,
+    subjects: &[&str],
+    pool: PgPool,
+    handler: H,
+    token: CancellationToken,
+) -> Result<JoinHandle<()>, async_nats::Error> {
+    let consumer = durable_consumer(&js, name, subjects).await?;
+    tracing::info!(consumer = name, ?subjects, "consumer started");
+    Ok(tokio::spawn(async move {
+        let policy = RetryPolicy::default();
+        if let Err(error) = consumer::run(&js, consumer, name, &pool, &handler, policy, token).await
+        {
+            tracing::error!(%error, consumer = name, "consumer failed");
+        }
+    }))
 }

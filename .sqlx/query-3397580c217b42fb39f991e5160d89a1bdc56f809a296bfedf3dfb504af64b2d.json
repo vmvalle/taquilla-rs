@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update charges set status = 'refunded', refunded_at = now()\n              where booking_id = $1 and status = 'confirmed'\n          returning amount_cents",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "amount_cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "charges",
+            "name": "amount_cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3397580c217b42fb39f991e5160d89a1bdc56f809a296bfedf3dfb504af64b2d"
+}

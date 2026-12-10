@@ -39,6 +39,12 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Repetidor | `relay` | Tarea que copia el outbox al bus y marca lo publicado. |
 | Eventos procesados | `processed_events` | Registro de idempotencia de cada consumidor. |
 | Cola de cartas muertas | `taquilla.dlq.<consumidor>` | Mensajes que no se pudieron procesar, para revisarlos a mano. |
+| Saga | `saga` | Transacciones locales enlazadas por eventos, con compensaciones (capítulo 15). |
+| Compensación | `cancel_in` tras `PaymentRejected` | Transacción que deshace en el negocio un paso anterior. |
+| Cobro | `charges` | Una fila por reserva en `payments`: `confirmed`, `rejected` o `refunded`. |
+| Reembolso | `RefundRequested`, `PaymentRefunded` | Devolución de un cobro de una reserva que ya no vale. |
+| Código de la entrada | `SigningKeys::sign` | `<entrada>.<clave>.<firma HMAC>`, lo que contiene el QR. |
+| Aviso | `notifications` | Mensaje al comprador sobre cómo terminó su reserva. |
 
 ## Eventos de dominio
 

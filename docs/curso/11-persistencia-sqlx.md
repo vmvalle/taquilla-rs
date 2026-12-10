@@ -240,9 +240,9 @@ Antes de abrir la transacción, el repositorio llama a [`validate`](../../crates
 
 ## Arranque
 
-[`main`](../../services/catalog/src/main.rs#L26-L68 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L102-L116 "async fn serve<R"), una por rama.
+[`main`](../../services/catalog/src/main.rs#L26-L69 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L103-L117 "async fn serve<R"), una por rama.
 
-[`connect`](../../services/catalog/src/main.rs#L70-L86 "async fn connect") dimensiona el *pool*:
+[`connect`](../../services/catalog/src/main.rs#L71-L87 "async fn connect") dimensiona el *pool*:
 
 ```rust
 PgPoolOptions::new()
@@ -283,7 +283,7 @@ cargo sqlx prepare --workspace -- --all-targets
 
 Genera un JSON por consulta en [`.sqlx/`](../../.sqlx), que se sube al repositorio. Con `SQLX_OFFLINE=true`, o sin `DATABASE_URL`, las macros leen esos ficheros en lugar de conectarse. Si cambias una consulta y olvidas repetir `prepare`, no compila.
 
-El [CI](../../.github/workflows/ci.yml#L45-L88 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
+El [CI](../../.github/workflows/ci.yml#L45-L92 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
 
 ## Pruébalo tú
 

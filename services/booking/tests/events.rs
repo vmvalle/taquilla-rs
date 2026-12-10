@@ -77,7 +77,8 @@ async fn each_booking_change_writes_its_event(pool: PgPool) {
         tail,
         [
             &DomainEvent::BookingCancelled {
-                booking_id: first.id
+                booking_id: first.id,
+                reason: None,
             },
             &DomainEvent::BookingExpired {
                 booking_id: second.id
