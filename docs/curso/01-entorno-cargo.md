@@ -35,7 +35,7 @@ El repositorio fija el toolchain en [`rust-toolchain.toml`](../../rust-toolchain
 
 ```bash
 rustup update            # actualiza el toolchain estable
-cargo --version          # cargo 1.97.0 o posterior
+cargo --version          # cargo 1.100.0 o posterior
 cargo check              # comprueba tipos y préstamos sin generar binario (muy rápido)
 cargo build              # compila en modo debug en target/debug
 cargo run -p taquilla-catalog
@@ -53,7 +53,7 @@ Un **crate** es la unidad de compilación de Rust. Hay dos tipos:
 - **Biblioteca**: su raíz es `src/lib.rs`. Expone tipos y funciones a otros crates. Taquilla tiene [`crates/domain`](../../crates/domain), que contendrá todo el modelo de negocio sin I/O.
 - **Binario**: su raíz es `src/main.rs` y define `fn main()`. Cada servicio (`services/catalog`, `services/booking`...) será un binario.
 
-El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L7 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L9-L10 "[dependencies]") depende del dominio con `taquilla-domain.workspace = true`, que a su vez apunta por ruta al directorio del crate.
+El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L8 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L10-L11 "[dependencies]") depende del dominio con `taquilla-domain.workspace = true`, que a su vez apunta por ruta al directorio del crate.
 
 ```compare
 --- java
@@ -88,7 +88,7 @@ Tres secciones centralizan decisiones que en Maven repartirías entre el *parent
 
 1. [`[workspace.package]`](../../Cargo.toml#L5-L10 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
 2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L23 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
-3. [`[workspace.lints]`](../../Cargo.toml#L25-L29 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L31-L36 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L20-L21 "[lints]").
+3. [`[workspace.lints]`](../../Cargo.toml#L25-L29 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L31-L36 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L21-L22 "[lints]").
 
 > [!IMPORTANT]
 > **`unsafe_code = "forbid"`.** Rust tiene un subconjunto `unsafe` que permite desreferenciar punteros crudos o llamar a C, y en el que el compilador deja de comprobar ciertas garantías de memoria. Java no tiene nada comparable (lo más cercano sería `sun.misc.Unsafe`). Taquilla no lo necesita: todo el proyecto se escribe en Rust *seguro*, y el *lint* lo convierte en error de compilación.

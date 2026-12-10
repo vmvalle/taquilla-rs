@@ -352,9 +352,9 @@ mod tests {
         let all: Vec<&Show> = catalog.search(&Filter::default()).collect();
         assert_eq!(page(&all, 0, 5).len(), 5);
         assert_eq!(page(&all, 2, 5).len(), 2);
-        assert!(page(&all, 3, 5).is_empty());
+        assert_eq!(page(&all, 3, 5), &[] as &[&Show]);
         assert!(page(&all, usize::MAX, usize::MAX).is_empty(), "no overflow");
-        assert!(page(&all, 0, 0).is_empty());
+        assert_eq!(page(&all, 0, 0), &[] as &[&Show]);
     }
 
     #[test]

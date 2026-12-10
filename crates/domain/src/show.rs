@@ -206,7 +206,7 @@ mod tests {
         }"#;
         let show: Show = serde_json::from_str(old)?;
         assert_eq!(show.description, None);
-        assert!(show.sessions.is_empty());
+        assert_eq!(show.sessions, []);
 
         let json = serde_json::to_string(&show)?;
         assert!(!json.contains("description"), "None is not written");
