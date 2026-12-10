@@ -27,6 +27,25 @@
 | Clase envoltorio para tipar | `struct Id(Uuid)` con coste cero |
 | `BigDecimal` para dinero | Un entero de céntimos con su propio tipo |
 
+## Las dos herramientas del capítulo
+
+Un **trait** dice *qué sabe hacer* un tipo. Un **genérico** permite escribir código *una vez* para todos los tipos que sepan hacerlo. Juntos sustituyen a las interfaces, la herencia y los genéricos de Java, con una diferencia importante: tú eliges si la llamada se resuelve al compilar o en ejecución.
+
+Cuatro piezas de sintaxis recorren todo el capítulo. Las tres primeras significan lo mismo y solo cambia dónde se escribe la condición:
+
+| Sintaxis | Se lee | Java |
+|----------|--------|------|
+| `fn total<P: PricingPolicy>(policy: &P)` | «Para cualquier tipo `P` que implemente `PricingPolicy`» | `<P extends PricingPolicy> ... total(P policy)` |
+| `fn total<P>(policy: &P) where P: PricingPolicy` | Lo mismo, con la condición al final; se usa cuando hay varias | — |
+| `fn total(policy: &impl PricingPolicy)` | Lo mismo, abreviado, sin darle nombre al tipo | — |
+| `fn total(policy: &dyn PricingPolicy)` | «Una referencia a *algo* que implementa `PricingPolicy`; cuál, se sabrá en ejecución» | `total(PricingPolicy policy)` |
+
+`P: PricingPolicy` se llama **límite** (*trait bound*): restringe qué tipos valen para `P`. Se pueden sumar: `T: Display + Clone`.
+
+También aparece `Box<T>`, que el capítulo 08 trata con calma. Es la forma de guardar un valor **en el montón**: en la pila queda solo un puntero. `Box<dyn PricingPolicy>` es un puntero a un valor de algún tipo que implementa el trait, lo más parecido en Rust a una variable Java de tipo interfaz.
+
+Y un nombre que se repite: **coste cero**. Significa que una abstracción (un newtype, un genérico, un iterador) produce el mismo código máquina que escribirías a mano sin ella. No significa que el programa no cueste nada.
+
 ## Newtypes: identificadores que no se confunden
 
 Hasta ahora `BookingId` envolvía un `u64`. En una plataforma de pagos, confundir un `SessionId` con un `BookingId`, o pasar argumentos en el orden equivocado, es un error carísimo. Los *newtypes* de [`ids.rs`](../../crates/domain/src/ids.rs) lo convierten en error de compilación:
@@ -155,6 +174,31 @@ let static_total = total(&DynamicPrice { max_surcharge_bp: 5_000 }, &req, 2);
 let policies: Policies = default_policies();
 let dynamic_total = total(&**policies.get(&kind).unwrap(), &req, 2);
 ```
+
+Qué hace el compilador en cada caso:
+
+```mermaid
+flowchart TB
+    subgraph estatico ["Despacho estático: total&lt;P&gt;(policy: &P)"]
+        direction LR
+        src["Una función genérica<br/>en el código fuente"] -->|"monomorfización"| c1["total para FixedPrice"]
+        src --> c2["total para DynamicPrice"]
+        src --> c3["total para SeasonPassPrice"]
+    end
+    subgraph dinamico ["Despacho dinámico: Box&lt;dyn PricingPolicy&gt;"]
+        direction LR
+        ptr["Puntero gordo<br/>dato + vtable"] --> data["El valor:<br/>DynamicPrice { ... }"]
+        ptr --> vtable["vtable de DynamicPrice:<br/>dirección de unit_price,<br/>de price_for..."]
+    end
+```
+
+| | Estático (genérico, `impl Trait`) | Dinámico (`dyn Trait`) |
+|-|-----------------------------------|------------------------|
+| Cuándo se elige la implementación | Al compilar | En ejecución, consultando la *vtable* |
+| Coste por llamada | Ninguno; se puede insertar en línea | Una indirección; no se inserta en línea |
+| Tamaño del binario | Una copia por tipo usado | Una sola copia |
+| Tipos distintos en una misma colección | No: un `Vec<P>` es de un único `P` | Sí: `Vec<Box<dyn Trait>>` |
+| Lo más parecido en Java | No existe (Java borra los tipos) | Cualquier llamada a través de una interfaz |
 
 Detalles que conviene entender:
 

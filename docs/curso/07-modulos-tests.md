@@ -30,6 +30,36 @@ Con este capítulo termina la fase de lenguaje: `taquilla-domain` es una bibliot
 | JaCoCo | `cargo llvm-cov` |
 | japicmp | `cargo semver-checks` |
 
+## Qué problema resuelve cada pieza
+
+Hasta aquí el dominio ha crecido fichero a fichero. Este capítulo lo convierte en una **biblioteca**: algo que otros crates (los servicios) usarán sin conocer su interior. Para eso hacen falta cuatro cosas, y Rust trae una herramienta para cada una:
+
+| Necesidad | Herramienta | Qué garantiza |
+|-----------|-------------|---------------|
+| Decidir qué se ve desde fuera | Módulos y visibilidad (`mod`, `pub`) | Lo privado se puede cambiar sin romper a nadie |
+| Explicar cómo se usa | Documentación (`///`) | Los ejemplos se compilan: no pueden quedar obsoletos |
+| Comprobar que funciona | Tests unitarios, de integración y *doctests* | Cada tipo de test ve una parte distinta del crate |
+| Que nadie se salte lo anterior | Integración continua (CI) | Cada cambio pasa las mismas comprobaciones antes de mezclarse |
+
+**CI** (*continuous integration*) es un servicio que ejecuta unos comandos en una máquina limpia cada vez que alguien sube código. En este repositorio lo hace GitHub Actions, y lo que ejecuta está descrito en un fichero YAML del propio repositorio.
+
+Una diferencia con Java que conviene tener presente: en Java el paquete lo determina la carpeta y el compilador recoge todos los ficheros que encuentra. En Rust **un fichero no forma parte del crate hasta que alguien lo declara** con `mod nombre;`. Si creas `money.rs` y no escribes `mod money;` en `lib.rs`, ese fichero no se compila.
+
+```mermaid
+flowchart LR
+    user["Un servicio<br/>(otro crate)"]
+    subgraph crate ["crate taquilla_domain · lib.rs decide qué se ve"]
+        direction TB
+        facade(["pub use money::Money<br/>reexportado en la raíz"])
+        show["pub mod show<br/>Show, Capacity, Seat"]
+        money["mod money (privado)<br/>struct Money"]
+        facade --- money
+    end
+    user -->|"taquilla_domain::Money"| facade
+    user -->|"taquilla_domain::show::Capacity"| show
+    user -. "taquilla_domain::money::Money<br/>no compila" .-x money
+```
+
 ## Módulos
 
 Un crate es un árbol de módulos cuya raíz es `lib.rs` (o `main.rs`). Cada `mod x;` busca el fichero `x.rs` (o `x/mod.rs`) y lo cuelga del árbol. El de Taquilla es plano:
@@ -226,6 +256,18 @@ Si alguna vez hay que desactivar un lint en un punto concreto, mejor `#[expect(c
 3. `cargo test --workspace`: unitarios, integración y doctests.
 4. `cargo doc --workspace --no-deps` con `RUSTDOCFLAGS=-D warnings`: documentación completa y sin enlaces rotos.
 5. `course-site sync --check` y `build`: los enlaces de este curso apuntan al código actual y la web se genera.
+
+```mermaid
+flowchart LR
+    push(["push o pull request"]) --> fmt["cargo fmt --check<br/>formato"]
+    fmt --> clippy["cargo clippy<br/>lints como errores"]
+    clippy --> test["cargo test<br/>unitarios, integración, doctests"]
+    test --> doc["cargo doc<br/>documentación sin avisos"]
+    doc --> site["course-site<br/>enlaces y web del curso"]
+    site --> ok(["se puede mezclar"])
+```
+
+Si un paso falla, los siguientes no se ejecutan y el cambio no se puede mezclar.
 
 Un segundo trabajo, `coverage`, mide la cobertura de líneas con `cargo llvm-cov` y la publica en el resumen de la ejecución. Es informativo: la cobertura es una pista sobre qué falta probar, no un objetivo en sí.
 

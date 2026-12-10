@@ -26,6 +26,43 @@
 | Constructores | Funciones asociadas, por convención `new` |
 | Métodos de instancia | Funciones en un bloque `impl` con `self`, `&self` o `&mut self` |
 
+## Modelar con tipos: «y» frente a «o»
+
+Todo modelo de datos combina dos ideas, y Rust tiene una construcción para cada una:
+
+| Idea | Se lee | En Rust | En Java |
+|------|--------|---------|---------|
+| Tipo **producto** | Un espectáculo tiene título **y** recinto **y** tipo | `struct` | `class`, `record` |
+| Tipo **suma** | Un aforo es general **o** por zonas **o** por butacas | `enum` con datos | `sealed interface` con un `record` por caso |
+
+«Tipos algebraicos» es el nombre de esta pareja. Lo que cambia respecto a Java es el peso de cada una: en Java casi todo se modela con clases, y los casos alternativos se resuelven con herencia, con campos que valen `null` o con un campo `tipo`. En Rust el `enum` con datos es una herramienta de primera fila, y el compilador comprueba que tratas todos los casos.
+
+```mermaid
+flowchart LR
+    subgraph producto ["struct Show: todos los campos a la vez"]
+        direction TB
+        t["title: String"]
+        v["venue: String"]
+        k["kind: ShowKind"]
+    end
+    subgraph suma ["enum Capacity: exactamente una variante"]
+        direction TB
+        g["General { capacity }"]
+        z["Zones(Vec&lt;Zone&gt;)"]
+        s["Seats(Vec&lt;Seat&gt;)"]
+    end
+```
+
+La regla de diseño que sale de aquí se repite en todo el curso: **haz que los estados imposibles no se puedan escribir**. Si una reserva cancelada tiene motivo y una pendiente tiene fecha de caducidad, un `struct` con los dos campos opcionales permite una reserva con ambos o con ninguno. Un `enum` no.
+
+Este capítulo usa además tres piezas que se explican a fondo más adelante. Para leerlo basta con esto:
+
+| Lo que verás | Léelo como | Capítulo |
+|--------------|------------|----------|
+| `TypedBooking<S>` | «Una reserva parametrizada por su estado `S`», igual que `List<T>` | 05 |
+| `impl Into<String>` | «Cualquier valor convertible en `String`»: un `&str` o un `String` | 05 |
+| `Result<(), InvalidTransition>` | «O sale bien, sin nada que devolver, o falla con ese error» | 04 |
+
 ## Structs y `derive`
 
 Los tipos del catálogo viven en [`show.rs`](../../crates/domain/src/show.rs). [`Show`](../../crates/domain/src/show.rs#L154-L175 "pub struct Show") es un struct con nombre de campos, como un `record`:
@@ -181,6 +218,24 @@ El ciclo de vida está en [`BookingStatus`](../../crates/domain/src/booking.rs#L
 | `Pending` | `Paid`, `Expired`, `Cancelled` |
 | `Paid` | `Issued`, `Cancelled` (reembolso) |
 | `Issued`, `Expired`, `Cancelled` | ninguna (terminales) |
+
+La misma tabla, como diagrama. Entre corchetes, el dato que lleva cada estado:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: se reservan las plazas
+    Pending --> Paid: pago confirmado
+    Pending --> Expired: venció el plazo
+    Pending --> Cancelled: cancelación
+    Paid --> Issued: se emiten las entradas
+    Paid --> Cancelled: reembolso
+    Issued --> [*]
+    Expired --> [*]
+    Cancelled --> [*]
+    note right of Pending: [expires_at]
+    note right of Issued: [tickets]
+    note left of Cancelled: [reason]
+```
 
 La tabla vive en un único sitio, [`can_become`](../../crates/domain/src/booking.rs#L161-L176 "const fn can_become"), como un `matches!` sobre la pareja `(estado actual, estado siguiente)`. Los métodos públicos ([`mark_paid`](../../crates/domain/src/booking.rs#L226-L232 "pub fn mark_paid"), `expire`, `cancel`, `mark_issued`) delegan en [`transition`](../../crates/domain/src/booking.rs#L260-L264 "fn transition"), que devuelve `Result<(), InvalidTransition>`.
 

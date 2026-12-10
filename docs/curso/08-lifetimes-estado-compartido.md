@@ -28,6 +28,40 @@
 
 Un lifetime **no cambia** cuánto vive un valor. Describe una relación entre referencias para que el compilador la compruebe.
 
+## Qué es un *lifetime*
+
+Un *lifetime* (una **vida**) es el tramo de código durante el cual una referencia es válida. Todas las referencias tienen uno desde el capítulo 02; hasta ahora el compilador los ha calculado sin que los vieras. Este capítulo trata los casos en los que hay que **ponerles nombre**.
+
+No es un concepto de ejecución: un lifetime no reserva nada, no cuenta nada y no existe en el binario. Es una comprobación de compilación que responde a una pregunta: ¿puede esta referencia quedarse apuntando a algo que ya se liberó? En Java la pregunta no existe porque el recolector mantiene vivo todo lo referenciado. En C existe y nadie la comprueba.
+
+```rust,compile_fail
+fn main() {
+    let longest_title;                         // ── vida de `longest_title` ──┐
+    {                                          //                              │
+        let title = String::from("Hamlet");    // ── vida de `title` ──┐       │
+        longest_title = &title;                //                      │       │
+    }                                          // ─────────────────────┘       │
+    println!("{longest_title}");               // `title` ya no existe         │
+}                                              // ─────────────────────────────┘
+```
+
+El compilador lo rechaza con el error E0597 (*`title` does not live long enough*): la referencia viviría más que el valor al que apunta.
+
+Dentro de una función, el compilador ve las dos vidas y las compara solo. El problema aparece en las **firmas**: quien llama a una función solo ve su firma, no su cuerpo, y necesita saber de dónde sale la referencia que recibe. Ahí entran las anotaciones.
+
+| Sintaxis | Se lee |
+|----------|--------|
+| `'a` | Un nombre para una vida, como `T` es un nombre para un tipo. Se pronuncia «a» o «tick a» |
+| `&'a str` | Una referencia a texto que es válida durante `'a` |
+| `fn f<'a>(x: &'a str) -> &'a str` | «El resultado es válido mientras lo sea `x`» |
+| `struct Query<'a>` | «Este struct guarda referencias y no puede vivir más que ellas» |
+| `'static` | La vida de todo el programa: literales de texto, constantes |
+
+> [!TIP]
+> Una anotación **no alarga ni acorta** la vida de nada. Solo describe una relación que ya existe, para que el compilador pueda comprobarla en cada llamada.
+
+La segunda mitad del capítulo cambia de tema: qué hacer cuando un valor necesita **varios dueños**, o cuando varios hilos tienen que leerlo y modificarlo. Para eso están los punteros inteligentes y los cerrojos.
+
 ## Lifetimes: qué promete una firma
 
 ```rust
@@ -84,6 +118,10 @@ Quien lo recibe lo usa como un `&str` (implementa `Deref<Target = str>`), y si n
 
 ## Punteros inteligentes
 
+Un **puntero inteligente** es un `struct` que se usa como una referencia pero además es dueño de lo que apunta y añade un comportamiento: liberar la memoria al salir de ámbito (`Box`), contar cuántos dueños quedan (`Rc`, `Arc`) o vigilar quién lee y quién escribe (`RefCell`, `Mutex`). En Java no hacen falta porque todas las referencias son compartidas y el recolector lleva la cuenta. En Rust, la regla de «un solo dueño» del capítulo 02 es el caso normal, y estos tipos son las excepciones, cada una con su coste a la vista.
+
+Hay dos preguntas independientes. La primera es **cuántos dueños** tiene el valor; la segunda, **quién puede modificarlo**. Por eso los tipos se combinan: `Arc<Mutex<T>>` es «varios dueños en varios hilos» más «modificable con un cerrojo».
+
 | Necesito... | Uso | Coste |
 |-------------|-----|-------|
 | Un valor en el montón, un tipo recursivo o un `dyn Trait` | `Box<T>` | Una asignación |
@@ -136,6 +174,26 @@ El servicio de catálogo atenderá muchas peticiones a la vez: casi todas leen y
 ```rust
 pub type SharedCatalog = Arc<RwLock<Catalog>>;
 ```
+
+```mermaid
+flowchart LR
+    subgraph hilos ["Hilos"]
+        r1["lector 1<br/>Arc (clon)"]
+        r2["lector 2<br/>Arc (clon)"]
+        w["escritor<br/>Arc (clon)"]
+    end
+    subgraph heap ["Montón: un único valor compartido"]
+        count["contador de dueños: 3"]
+        lock["RwLock"]
+        catalog["Catalog"]
+        lock --> catalog
+    end
+    r1 -->|"read()"| lock
+    r2 -->|"read()"| lock
+    w -->|"write(): espera a que<br/>no haya lectores"| lock
+```
+
+Son dos capas con dos trabajos distintos, y se combinan porque ninguna hace el de la otra:
 
 - **`Arc`**: varios hilos son dueños del mismo catálogo. `Arc::clone` no copia el catálogo, solo incrementa un contador.
 - **`RwLock`**: muchos lectores a la vez o un único escritor. Para leer, `read()`; para escribir, `write()`.

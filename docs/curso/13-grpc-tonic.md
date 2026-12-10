@@ -28,6 +28,58 @@
 | `ProtoReflectionService` | `tonic-reflection` |
 | Spring Cloud Gateway | Un servicio Axum propio que traduce a gRPC |
 
+## Qué es gRPC y por qué aquí
+
+**gRPC** es una forma de que un programa llame a una función de otro programa por la red. En lugar de diseñar URLs y documentos JSON, se escribe un **contrato** en un fichero `.proto` con los métodos del servicio y los mensajes que intercambian. A partir de ese fichero, una herramienta genera el código del cliente y el esqueleto del servidor en cada lenguaje. Llamar al servicio remoto se parece a llamar a un método: `client.reserve_tickets(request).await`.
+
+| | REST + JSON | gRPC |
+|-|-------------|------|
+| Contrato | Convenciones y, si acaso, un documento OpenAPI | El fichero `.proto`, obligatorio; de él sale el código |
+| Formato de los datos | JSON: texto, legible, con los nombres de los campos | Protocol Buffers: binario, compacto, con números de campo |
+| Transporte | HTTP/1.1 o HTTP/2 | Siempre HTTP/2 |
+| Operaciones | Verbos sobre recursos: `GET /bookings/{id}` | Métodos: `GetBooking(GetBookingRequest)` |
+| *Streaming* | Hay que añadirlo aparte (SSE, WebSocket) | Incluido: del servidor, del cliente o en ambos sentidos |
+| Errores | Códigos HTTP | Un conjunto fijo de códigos: `NOT_FOUND`, `UNAVAILABLE`... |
+| Lo entiende un navegador | Sí | No directamente |
+| Uso habitual | APIs públicas | Comunicación interna entre servicios |
+
+Taquilla usa los dos: REST hacia fuera, porque lo entiende cualquier cliente, y gRPC entre el `gateway` y `booking`, donde interesan el contrato estricto y el *streaming*.
+
+```mermaid
+flowchart LR
+    browser(["Navegador o app"]) -->|"REST + JSON<br/>POST /bookings"| gateway["gateway<br/>Axum"]
+    gateway -->|"gRPC: ReserveTickets<br/>HTTP/2 + Protocol Buffers"| booking["booking<br/>Tonic"]
+    booking --> pg[("PostgreSQL")]
+    booking -. "stream gRPC:<br/>WatchAvailability" .-> gateway
+    gateway -. "Server-Sent Events" .-> browser
+```
+
+Las tecnologías que aparecen en el capítulo:
+
+| Nombre | Qué es | En Java |
+|--------|--------|---------|
+| Protocol Buffers (*protobuf*) | El lenguaje del contrato (`.proto`) y el formato binario de los mensajes | Lo mismo |
+| `protoc` | El compilador de `.proto`; un programa externo que hay que instalar | Lo mismo |
+| `prost` | Crate que representa los mensajes protobuf como `struct` de Rust | Las clases generadas por `protobuf-java` |
+| **Tonic** | La implementación de gRPC en Rust: servidor y cliente sobre Tokio, Hyper y Tower | `grpc-java` |
+| HTTP/2 | Versión de HTTP con muchas peticiones simultáneas por una sola conexión (multiplexación) y cabeceras binarias | Lo mismo |
+| *Server-Sent Events* (SSE) | Una respuesta HTTP que no termina: el servidor va escribiendo eventos y el navegador los lee con `EventSource` | `SseEmitter` de Spring |
+| *Gateway* | Un servicio que recibe las peticiones de fuera y las traduce a llamadas internas | Spring Cloud Gateway, un BFF |
+
+gRPC tiene cuatro tipos de llamada, según quién envíe uno o varios mensajes:
+
+| Tipo | Petición | Respuesta | En Taquilla |
+|------|----------|-----------|-------------|
+| Unaria | Un mensaje | Un mensaje | `ReserveTickets`, `GetBooking`, `CancelBooking`, `ConfirmPayment` |
+| *Streaming* del servidor | Un mensaje | Muchos | `WatchAvailability` |
+| *Streaming* del cliente | Muchos | Un mensaje | No se usa |
+| Bidireccional | Muchos | Muchos | No se usa |
+
+Y dos conceptos de Rust que este capítulo necesita:
+
+- **`Stream`**. Es a un iterador lo que un future es a un valor: una secuencia de elementos que van llegando **con el tiempo**. Un iterador tiene `next()`; un *stream*, `next().await`. Es el tipo natural para «las plazas libres, y después cada cambio».
+- **`Pin<Box<dyn Stream<...> + Send>>`**. Se lee de dentro afuera: «algún tipo que es un `Stream`» (`dyn Stream`), «guardado en el montón» (`Box`), «que no se moverá de sitio en memoria» (`Pin`) y «que puede cambiar de hilo» (`Send`). `Pin` hace falta porque los futures y *streams* generados por el compilador pueden guardar referencias a sí mismos, y moverlos las dejaría apuntando al sitio anterior. En la práctica es una fórmula que se escribe igual siempre que hay que dar nombre a un future o a un *stream* cuyo tipo real no se puede escribir.
+
 ## El contrato
 
 [`booking.proto`](../../crates/proto/proto/booking.proto#L11-L21 "service Booking") describe el servicio interno de reservas:
@@ -60,6 +112,20 @@ tonic_prost_build::configure()
     .file_descriptor_set_path(out_dir.join("taquilla_descriptor.bin"))
     .compile_protos(&["proto/booking.proto"], &["proto"])?;
 println!("cargo:rerun-if-changed=proto");
+```
+
+Un `build.rs` es un programa Rust normal que Cargo compila y ejecuta **antes** de compilar el crate al que pertenece. Sirve para generar código o preparar algo que la compilación necesita. Es el papel que en Maven hace un plugin en la fase `generate-sources`.
+
+```mermaid
+flowchart LR
+    proto["booking.proto<br/>el contrato"] --> build["build.rs<br/>tonic-prost-build"]
+    build -->|"llama a"| protoc["protoc"]
+    protoc --> gen["Código Rust generado<br/>en target/ (OUT_DIR)"]
+    gen --> msgs["Mensajes<br/>struct ReserveTicketsRequest ..."]
+    gen --> client["Cliente<br/>BookingClient"]
+    gen --> server["Trait del servidor<br/>Booking"]
+    client -->|"lo usa"| gw["gateway"]
+    server -->|"lo implementa"| bk["booking"]
 ```
 
 El código generado se escribe en `OUT_DIR` (dentro de `target/`, nunca en el repositorio), y `tonic::include_proto!` lo pega en un módulo. Contiene un `struct` por mensaje, un `enum` por enumeración, un cliente (`BookingClient`) y un *trait* para el servidor (`Booking`). La línea `rerun-if-changed` hace que `build.rs` solo se repita cuando cambia el contrato, no en cada compilación.
