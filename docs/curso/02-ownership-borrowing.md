@@ -196,7 +196,7 @@ Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struc
 
 ## Errores provocados a propósito
 
-El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L59-L62 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
+El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L60-L63 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
 
 ## Pruébalo tú
 

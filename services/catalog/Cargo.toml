@@ -1,6 +1,6 @@
 [package]
 name = "taquilla-catalog"
-description = "Catalog service: shows, venues and sessions."
+description = "Catalog service: publish and search shows over a REST API."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,21 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-taquilla-domain.workspace = true
+taquilla-domain = { workspace = true, features = ["system-clock"] }
+anyhow.workspace = true
+axum = { workspace = true, features = ["http1", "json", "query", "tokio", "tracing"] }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "fs"] }
+tower-http = { workspace = true, features = ["trace", "timeout", "request-id"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
 
 [lints]
 workspace = true

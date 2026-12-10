@@ -1,5 +1,9 @@
 //! Where "now" comes from. Business code never calls `Utc::now()` directly:
 //! it asks a [`Clock`], so tests can decide what time it is.
+//!
+//! [`SystemClock`] reads the real clock and only exists with the
+//! `system-clock` feature: services enable it, the domain itself does not,
+//! so no domain rule can read the time behind the caller's back.
 
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -12,9 +16,11 @@ pub trait Clock: Send + Sync + 'static {
 }
 
 /// The real clock.
+#[cfg(feature = "system-clock")]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SystemClock;
 
+#[cfg(feature = "system-clock")]
 impl Clock for SystemClock {
     fn now(&self) -> DateTime<Utc> {
         Utc::now()

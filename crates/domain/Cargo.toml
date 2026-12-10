@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Enables `clock::SystemClock`, which reads the operating system's clock.
+# Off by default: domain rules receive "now" from the caller.
+system-clock = ["chrono/clock"]
+
 [dependencies]
 chrono.workspace = true
 serde.workspace = true

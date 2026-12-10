@@ -8,9 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-taquilla-domain.workspace = true
-# The service reads the real clock; the domain crate cannot (no "clock" feature).
-chrono = { workspace = true, features = ["clock"] }
+taquilla-domain = { workspace = true, features = ["system-clock"] }
+chrono.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
 tokio-util = { workspace = true, features = ["rt"] }

@@ -14,8 +14,8 @@ use std::time::Duration;
 
 use chrono::TimeDelta;
 use taquilla_domain::booking::{Booking, BookingLine};
+use taquilla_domain::clock::{Clock, SystemClock};
 use taquilla_domain::{BookingId, Money};
-use taquilla_payments::clock::{Clock, SystemClock};
 use taquilla_payments::expiration::{PendingBookings, expiration_loop};
 use taquilla_payments::gateway::SimulatedGateway;
 use taquilla_payments::queue::{ChargeRequest, QueueConfig, process_charges};
