@@ -134,7 +134,8 @@ impl BookingStatus {
 }
 
 /// A transition that the life cycle does not allow.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("invalid transition from {from} to {to}")]
 pub struct InvalidTransition {
     pub from: &'static str,
     pub to: &'static str,
