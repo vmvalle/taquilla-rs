@@ -69,7 +69,7 @@ flowchart LR
     s -. movido .-> t
 ```
 
-Los tipos `Copy` son los que se pueden duplicar copiando bits sin riesgo: enteros, `bool`, `char`, `f64` y tuplas o *structs* formados solo por ellos (si lo declaras con `#[derive(Clone, Copy)]`). Nuestro [`BookingId`](../../crates/domain/src/booking.rs#L35-L37 "pub struct BookingId") deriva `Copy` porque solo envuelve un `u64`.
+Los tipos `Copy` son los que se pueden duplicar copiando bits sin riesgo: enteros, `bool`, `char`, `f64` y tuplas o *structs* formados solo por ellos (si lo declaras con `#[derive(Clone, Copy)]`). Nuestro [`BookingId`](../../crates/domain/src/booking.rs#L37-L39 "pub struct BookingId") deriva `Copy` porque solo envuelve un `u64`.
 
 > [!IMPORTANT]
 > **El movimiento no existe en Java.** Java siempre copia la *referencia* y el objeto queda compartido. En Rust, asignar o pasar por valor transfiere la propiedad. El compilador rastrea los movimientos, y usar un valor movido es un error de compilación (`E0382`), nunca un fallo en ejecución.
@@ -106,7 +106,7 @@ El compilador que lo impide se llama *borrow checker*. No es un adorno: esta mis
 
 Un *slice* `&[T]` es una vista prestada de una secuencia contigua: un puntero y una longitud. `&str` es lo mismo para texto UTF-8.
 
-El cálculo del total de una reserva es el primer ejemplo de Taquilla. [`total_cents`](../../crates/domain/src/booking.rs#L11-L33 "pub fn total_cents") recibe `&[BookingLine]`:
+El cálculo del total de una reserva es el primer ejemplo de Taquilla. [`total_cents`](../../crates/domain/src/booking.rs#L13-L35 "pub fn total_cents") recibe `&[BookingLine]`:
 
 ```rust
 pub fn total_cents(lines: &[BookingLine]) -> u64 {
@@ -118,7 +118,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 ```
 
 - No copia las líneas: solo las lee a través del préstamo.
-- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L104-L108 "fn total_of_a_sub_slice").
+- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L248-L252 "fn total_of_a_sub_slice").
 - `iter().map(...).sum()` no crea colecciones intermedias. Los iteradores se ven a fondo en el capítulo 06.
 
 > [!TIP]
@@ -155,7 +155,7 @@ El primer parámetro de un método dice qué hace con el objeto:
 | `fn f(&mut self)` | Modifica el objeto | Un *setter* |
 | `fn f(self)` | **Consume** el objeto: deja de existir para quien llama | No existe |
 
-Taquilla usa el último para que una reserva pendiente no se pueda pagar dos veces. [`PendingBooking::pay`](../../crates/domain/src/booking.rs#L56-L78 "pub fn pay") recibe `self` por valor y devuelve un [`PaidBooking`](../../crates/domain/src/booking.rs#L46-L53 "pub struct PaidBooking") distinto:
+Taquilla usa el último para que una reserva pendiente no se pueda pagar dos veces. [`PendingBooking::pay`](../../crates/domain/src/booking.rs#L58-L80 "pub fn pay") recibe `self` por valor y devuelve un [`PaidBooking`](../../crates/domain/src/booking.rs#L48-L55 "pub struct PaidBooking") distinto:
 
 ```rust
 impl PendingBooking {
@@ -184,14 +184,14 @@ fn main() {
 }
 ```
 
-Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L110-L125 "fn pay_keeps_id_and_lines") comparando punteros.
+Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L339-L354 "fn pay_keeps_id_and_lines") comparando punteros.
 
 > [!IMPORTANT]
 > **Transiciones de estado que el compilador hace cumplir.** Consumir `self` convierte un error de lógica («pagar dos veces») en un error de compilación. Es el germen del patrón *typestate*, que exploraremos en el capítulo 03. En Java tendrías que comprobar un campo `estado` en ejecución y lanzar una excepción.
 
 ## Errores provocados a propósito
 
-El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L19-L22 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
+El plan pide provocar tres errores del compilador y explicarlos. Están en el anexo [Errores de ownership provocados a propósito](errores-ownership.md), con el mensaje real de `rustc` y el arreglo. Ese anexo se incluye como documentación del crate con [`#[doc = include_str!(...)]`](../../crates/domain/src/lib.rs#L21-L24 "pub mod ownership_errors"), así que `cargo test` comprueba que cada ejemplo sigue fallando con su código de error (`compile_fail,E0382`...). Documentación que no puede mentir.
 
 ## Pruébalo tú
 
@@ -265,4 +265,4 @@ Experimentos:
 
 ---
 
-Anterior: [01 · Entorno y Cargo](01-entorno-cargo.md) · [Índice](README.md) · Siguiente: 03 · Structs, enums y pattern matching
+Anterior: [01 · Entorno y Cargo](01-entorno-cargo.md) · [Índice](README.md) · Siguiente: [03 · Structs, enums y pattern matching](03-structs-enums-dominio.md)

@@ -1,7 +1,9 @@
 //! Taquilla domain: pure types and business rules, without I/O.
 
 pub mod booking;
+pub mod show;
 pub mod text;
+pub mod typestate;
 
 /// Returns the human-readable version of the platform.
 ///
