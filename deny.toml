@@ -10,7 +10,17 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 [advisories]
 # Vulnerabilities and unmaintained crates from the RustSec database.
 # An exception goes here with the advisory id and the reason, never silently.
-ignore = []
+# Both of these appeared on the first run (chapter 16 tells the story).
+ignore = [
+    # chrono is unmaintained, and no version fixes that. Our domain and
+    # sqlx's `chrono` feature use it; moving to `jiff` touches the domain,
+    # the queries and the DTOs, a change of its own. No known vulnerability.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; migration to jiff planned separately" },
+    # curve25519-dalek 4.1.3 comes from async-nats -> nkeys -> ed25519-dalek.
+    # Only the AVX-512 backend is wrong, and in 4.x that backend exists
+    # only on nightly. We build on stable, so the code is not compiled in.
+    { id = "RUSTSEC-2026-0620", reason = "affects the AVX-512 backend only, which 4.x enables only on nightly; we build on stable" },
+]
 
 [licenses]
 # Permissive licenses compatible with Apache-2.0, the license of this repo.

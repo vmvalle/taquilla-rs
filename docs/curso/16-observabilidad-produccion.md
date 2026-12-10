@@ -167,7 +167,12 @@ Dos *jobs* nuevos en el [CI](../../.github/workflows/ci.yml):
 - **`deny`**: `cargo deny check` con [`deny.toml`](../../deny.toml). Falla si una dependencia tiene un aviso de RustSec, una licencia fuera de la lista permitida o viene de un registro o repositorio git desconocido. Todas las crates del workspace son `publish = false` (heredado de `[workspace.package]`), y por eso sus dependencias por ruta no cuentan como comodines (`allow-wildcard-paths`).
 - **`images`**: construye las seis imágenes y escribe su tamaño en el resumen de la ejecución. Es informativo: no bloquea el *merge*.
 
-Para confirmar que `deny` bloquea, se probó en local fijando una versión con un aviso conocido (por ejemplo, `time = "=0.2.22"`, RUSTSEC-2020-0071): `cargo deny check advisories` falla y nombra el aviso.
+No hizo falta provocar un fallo para comprobar que `deny` bloquea: la primera ejecución en el CI falló sola, con dos avisos reales.
+
+- **RUSTSEC-2026-0543**: `chrono` no tiene mantenimiento, y ninguna versión lo arregla. Lo usan el dominio y SQLx. No es una vulnerabilidad, pero sí deuda: cambiarlo por `jiff` toca el dominio, las consultas y los DTO.
+- **RUSTSEC-2026-0620**: un error aritmético en el *backend* AVX-512 de `curve25519-dalek`, que llega por `async-nats` → `nkeys` → `ed25519-dalek` (NATS firma con claves Ed25519). En la versión 4.x ese *backend* solo existe compilando con *nightly*; Taquilla compila con *stable*, así que ese código no está en el binario.
+
+Ignorar un aviso no es esconderlo: cada excepción va en `deny.toml` con su identificador y su **razón**, se revisa en el código como cualquier cambio, y `cargo deny` avisa si un `ignore` deja de hacer falta. Lo que sí sería deuda es ignorar el *job* entero.
 
 ## Así evolucionó
 
