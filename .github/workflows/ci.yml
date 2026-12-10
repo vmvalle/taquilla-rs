@@ -71,8 +71,10 @@ jobs:
         run: cargo sqlx prepare --workspace --check -- --all-targets
         env:
           SQLX_OFFLINE: "false"
-      - name: Repository tests against PostgreSQL
+      - name: Catalog repository against PostgreSQL
         run: cargo test -p taquilla-catalog --test postgres -- --ignored
+      - name: Bookings under concurrency against PostgreSQL
+        run: cargo test -p taquilla-booking --test concurrency -- --ignored
 
   # Informative: line coverage of the workspace, shown in the run summary.
   # It does not block merges; `verify` is the required check.

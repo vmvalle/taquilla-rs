@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into sessions (id, show_id, starts_at, price_cents, layout, capacity)\n             select id, $1, starts_at, price_cents, layout, capacity\n             from unnest($2::uuid[], $3::timestamptz[], $4::int8[], $5::jsonb[], $6::int4[])\n                  as s (id, starts_at, price_cents, layout, capacity)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TimestamptzArray",
+        "Int8Array",
+        "JsonbArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b0844ccead535c90197727ac452cf7c9006bbf27fd782d63e2889c76429211f8"
+}

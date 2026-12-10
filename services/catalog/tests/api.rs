@@ -159,6 +159,7 @@ fn new_show(starts_at: &str) -> Value {
         "venue": "Parque del Retiro",
         "sessions": [{
             "starts_at": starts_at,
+            "price": 2500,
             "capacity": { "type": "general", "layout": { "capacity": 800 } }
         }]
     })

@@ -60,6 +60,7 @@ fn festival() -> Show {
             Session {
                 id: SessionId::from(id(10)),
                 starts_at: at(12),
+                price: Money::from_cents(3_000),
                 capacity: Capacity::Zones(vec![
                     Zone {
                         name: "floor".into(),
@@ -76,6 +77,7 @@ fn festival() -> Show {
             Session {
                 id: SessionId::from(id(11)),
                 starts_at: at(11),
+                price: Money::from_cents(4_000),
                 capacity: Capacity::Seats(vec![
                     Seat { row: 1, number: 1 },
                     Seat { row: 1, number: 2 },

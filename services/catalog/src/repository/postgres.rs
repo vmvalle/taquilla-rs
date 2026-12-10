@@ -13,7 +13,7 @@ use sqlx::migrate::Migrator;
 use sqlx::types::Json;
 use taquilla_domain::catalog::Filter;
 use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
-use taquilla_domain::{PublishError, SessionId, ShowId, validate};
+use taquilla_domain::{Money, PublishError, SessionId, ShowId, validate};
 use uuid::Uuid;
 
 use super::{CatalogRepository, Found, RepoError};
@@ -53,7 +53,7 @@ impl PgRepository {
         let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
         let sessions = sqlx::query_as!(
             SessionRow,
-            r#"select id, show_id, starts_at, layout as "layout: Json<Capacity>", capacity
+            r#"select id, show_id, starts_at, price_cents, layout as "layout: Json<Capacity>", capacity
                from sessions
                where show_id = any($1)
                order by starts_at, id"#,
@@ -181,13 +181,14 @@ impl CatalogRepository for PgRepository {
         // Every session in one statement: `unnest` turns the parallel arrays
         // into rows.
         sqlx::query!(
-            "insert into sessions (id, show_id, starts_at, layout, capacity)
-             select id, $1, starts_at, layout, capacity
-             from unnest($2::uuid[], $3::timestamptz[], $4::jsonb[], $5::int4[])
-                  as s (id, starts_at, layout, capacity)",
+            "insert into sessions (id, show_id, starts_at, price_cents, layout, capacity)
+             select id, $1, starts_at, price_cents, layout, capacity
+             from unnest($2::uuid[], $3::timestamptz[], $4::int8[], $5::jsonb[], $6::int4[])
+                  as s (id, starts_at, price_cents, layout, capacity)",
             show.id.as_uuid(),
             &sessions.ids,
             &sessions.starts_at,
+            &sessions.prices,
             &sessions.layouts,
             &sessions.capacities,
         )
@@ -238,6 +239,7 @@ struct SessionRow {
     id: Uuid,
     show_id: Uuid,
     starts_at: DateTime<Utc>,
+    price_cents: i64,
     layout: Json<Capacity>,
     capacity: i32,
 }
@@ -258,6 +260,7 @@ impl TryFrom<SessionRow> for Session {
         Ok(Self {
             id: SessionId::from_uuid(row.id),
             starts_at: row.starts_at,
+            price: Money::from_cents(row.price_cents),
             capacity,
         })
     }
@@ -267,6 +270,7 @@ impl TryFrom<SessionRow> for Session {
 struct SessionColumns {
     ids: Vec<Uuid>,
     starts_at: Vec<DateTime<Utc>>,
+    prices: Vec<i64>,
     layouts: Vec<serde_json::Value>,
     capacities: Vec<i32>,
 }
@@ -276,6 +280,7 @@ impl SessionColumns {
         let mut columns = Self {
             ids: Vec::with_capacity(sessions.len()),
             starts_at: Vec::with_capacity(sessions.len()),
+            prices: Vec::with_capacity(sessions.len()),
             layouts: Vec::with_capacity(sessions.len()),
             capacities: Vec::with_capacity(sessions.len()),
         };
@@ -287,6 +292,7 @@ impl SessionColumns {
             })?;
             columns.ids.push(*session.id.as_uuid());
             columns.starts_at.push(session.starts_at);
+            columns.prices.push(session.price.cents());
             columns.layouts.push(layout);
             columns.capacities.push(capacity);
         }

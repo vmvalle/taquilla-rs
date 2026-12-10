@@ -10,6 +10,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000001",
         "starts_at": "2027-03-14T20:00:00Z",
+        "price": 3500,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -30,6 +31,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000002",
         "starts_at": "2027-04-02T19:30:00Z",
+        "price": 4500,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -41,6 +43,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000003",
         "starts_at": "2027-04-03T19:30:00Z",
+        "price": 4500,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -61,6 +64,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000004",
         "starts_at": "2027-05-10T18:00:00Z",
+        "price": 2500,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -82,6 +86,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000005",
         "starts_at": "2027-06-20T21:30:00Z",
+        "price": 3000,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -101,6 +106,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000006",
         "starts_at": "2027-04-24T19:00:00Z",
+        "price": 6000,
         "capacity": {
           "type": "general",
           "layout": { "capacity": 57000 }
@@ -118,6 +124,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000007",
         "starts_at": "2027-03-21T17:00:00Z",
+        "price": 3500,
         "capacity": {
           "type": "zones",
           "layout": [
@@ -138,6 +145,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000008",
         "starts_at": "2027-02-28T18:30:00Z",
+        "price": 1800,
         "capacity": {
           "type": "general",
           "layout": { "capacity": 7500 }
@@ -156,6 +164,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000009",
         "starts_at": "2027-03-07T08:00:00Z",
+        "price": 1500,
         "capacity": {
           "type": "general",
           "layout": { "capacity": 20000 }
@@ -173,6 +182,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000010",
         "starts_at": "2027-02-12T18:00:00Z",
+        "price": 850,
         "capacity": {
           "type": "seats",
           "layout": [
@@ -188,6 +198,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000011",
         "starts_at": "2027-02-12T21:00:00Z",
+        "price": 850,
         "capacity": {
           "type": "seats",
           "layout": [
@@ -213,6 +224,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000012",
         "starts_at": "2027-02-19T19:00:00Z",
+        "price": 850,
         "capacity": {
           "type": "seats",
           "layout": [
@@ -236,6 +248,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000013",
         "starts_at": "2027-10-31T22:00:00Z",
+        "price": 850,
         "capacity": {
           "type": "seats",
           "layout": [
@@ -258,6 +271,7 @@
       {
         "id": "9c3d2b7a-0000-4000-8000-000000000014",
         "starts_at": "2027-05-15T17:30:00Z",
+        "price": 850,
         "capacity": {
           "type": "seats",
           "layout": [

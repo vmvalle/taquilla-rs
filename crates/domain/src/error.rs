@@ -55,6 +55,13 @@ pub enum BookingError {
     /// An amount does not fit in [`Money`](crate::Money).
     #[error("the amount is too large")]
     AmountOverflow,
+
+    /// The booking store failed. The text is a short summary that is safe
+    /// to show; the details stay in the log of the service that failed. A
+    /// `String` and not the driver's error type keeps the domain free of
+    /// database dependencies.
+    #[error("the booking store failed: {0}")]
+    Storage(String),
 }
 
 /// Checks that a requested quantity is within the allowed range.

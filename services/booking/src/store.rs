@@ -1,0 +1,396 @@
+//! Bookings in PostgreSQL: take places, price, insert, all in one
+//! transaction.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, TimeDelta, Utc};
+use sqlx::migrate::Migrator;
+use sqlx::{PgConnection, PgPool};
+use taquilla_domain::pricing::{
+    FULL_BP, Policies, PriceRequest, calculate_total, default_policies,
+};
+use taquilla_domain::show::ShowKind;
+use taquilla_domain::{BookingError, BookingId, Money, SessionId, validate_quantity};
+use uuid::Uuid;
+
+use crate::strategy::Strategy;
+
+/// The shared migrations of `migrations/`. Both services embed them; `SQLx`
+/// takes an advisory lock, so two services starting at once do not apply
+/// the same migration twice.
+pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+
+/// A request to book `quantity` places of a session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookingRequest {
+    /// The session to book.
+    pub session: SessionId,
+    /// Places, from 1 to `MAX_TICKETS_PER_BOOKING`.
+    pub quantity: u32,
+    /// Chosen by the client and sent again on every retry of the same
+    /// purchase: a request seen twice books once.
+    pub idempotency_key: String,
+}
+
+/// A pending booking: the places are held until `expires_at`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reservation {
+    /// The booking.
+    pub id: BookingId,
+    /// Its session.
+    pub session: SessionId,
+    /// Places held.
+    pub quantity: u32,
+    /// Price of all the places, with the pricing policy applied.
+    pub total: Money,
+    /// When the hold ends if nobody pays.
+    pub expires_at: DateTime<Utc>,
+    /// `true` if this is an earlier booking returned again because the
+    /// idempotency key was already used.
+    pub replayed: bool,
+    /// Optimistic attempts that lost against another transaction.
+    pub retries: u32,
+}
+
+/// Settings of the store.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BookingConfig {
+    /// How places are taken.
+    pub strategy: Strategy,
+    /// How long places stay held before the booking expires.
+    pub hold: TimeDelta,
+}
+
+impl Default for BookingConfig {
+    fn default() -> Self {
+        Self {
+            strategy: Strategy::default(),
+            hold: TimeDelta::minutes(10),
+        }
+    }
+}
+
+/// Bookings over a connection pool. Cheap to clone: a pool and an `Arc`.
+#[derive(Clone)]
+pub struct BookingStore {
+    pool: PgPool,
+    config: BookingConfig,
+    policies: Arc<Policies>,
+}
+
+impl std::fmt::Debug for BookingStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BookingStore")
+            .field("config", &self.config)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the strategies learn about the session while taking places.
+#[derive(Debug)]
+struct Taken {
+    capacity: i32,
+    sold_before: i32,
+    price_cents: i64,
+    kind: String,
+    retries: u32,
+}
+
+impl BookingStore {
+    /// A store with the default pricing policies.
+    #[must_use]
+    pub fn new(pool: PgPool, config: BookingConfig) -> Self {
+        Self {
+            pool,
+            config,
+            policies: Arc::new(default_policies()),
+        }
+    }
+
+    /// The pool, for the expiration job and tests.
+    #[must_use]
+    pub const fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
+    /// The settings.
+    #[must_use]
+    pub const fn config(&self) -> BookingConfig {
+        self.config
+    }
+
+    /// Holds `request.quantity` places and creates a pending booking that
+    /// expires `hold` after `now`. Everything happens in one transaction:
+    /// either the places are taken **and** the booking exists, or neither.
+    ///
+    /// # Errors
+    /// [`BookingError::InvalidQuantity`], [`BookingError::SessionNotFound`],
+    /// [`BookingError::InsufficientCapacity`], a pricing error, or
+    /// [`BookingError::Storage`] if the database fails or the optimistic
+    /// strategy runs out of retries.
+    pub async fn reserve(
+        &self,
+        request: &BookingRequest,
+        now: DateTime<Utc>,
+    ) -> Result<Reservation, BookingError> {
+        let quantity = validate_quantity(request.quantity)?;
+        // Fast path for a retry: the key is already booked.
+        if let Some(existing) = self.find_by_key(&request.idempotency_key).await? {
+            return Ok(existing);
+        }
+
+        let places = i32::try_from(quantity).map_err(|_| BookingError::AmountOverflow)?;
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        let taken = match self.config.strategy {
+            Strategy::Atomic => take_atomic(&mut tx, request.session, places).await?,
+            Strategy::Pessimistic => take_pessimistic(&mut tx, request.session, places).await?,
+            Strategy::Optimistic { max_retries } => {
+                take_optimistic(&mut tx, request.session, places, max_retries).await?
+            }
+        };
+        let total = self.price(&taken, quantity)?;
+
+        let id = BookingId::from(Uuid::new_v4());
+        let expires_at = now + self.config.hold;
+        // `on conflict do nothing`: if a concurrent request with the same key
+        // committed first, this insert waits for it and then inserts nothing.
+        let inserted = sqlx::query_scalar!(
+            "insert into bookings (id, session_id, quantity, status, total_cents, expires_at, idempotency_key)
+             values ($1, $2, $3, 'pending', $4, $5, $6)
+             on conflict (idempotency_key) do nothing
+             returning id",
+            id.as_uuid(),
+            request.session.as_uuid(),
+            places,
+            total.cents(),
+            expires_at,
+            request.idempotency_key,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(storage)?;
+
+        if inserted.is_none() {
+            // The other request won. Dropping `tx` rolls back and gives the
+            // places taken above back to the session.
+            drop(tx);
+            return self
+                .find_by_key(&request.idempotency_key)
+                .await?
+                .ok_or_else(|| BookingError::Storage("idempotency key lost".into()));
+        }
+
+        tx.commit().await.map_err(storage)?;
+        Ok(Reservation {
+            id,
+            session: request.session,
+            quantity,
+            total,
+            expires_at,
+            replayed: false,
+            retries: taken.retries,
+        })
+    }
+
+    /// The booking created earlier with this idempotency key, if any.
+    async fn find_by_key(&self, key: &str) -> Result<Option<Reservation>, BookingError> {
+        let row = sqlx::query!(
+            r#"select id, session_id, quantity, total_cents, expires_at as "expires_at!"
+               from bookings
+               where idempotency_key = $1"#,
+            key
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?;
+        Ok(row.map(|row| Reservation {
+            id: BookingId::from(row.id),
+            session: SessionId::from(row.session_id),
+            quantity: u32::try_from(row.quantity).unwrap_or(0),
+            total: Money::from_cents(row.total_cents),
+            expires_at: row.expires_at,
+            replayed: true,
+            retries: 0,
+        }))
+    }
+
+    /// The pricing policy of chapter 05, with the occupancy **before** this
+    /// booking: the dynamic price of a concert rises as it fills up.
+    fn price(&self, taken: &Taken, quantity: u32) -> Result<Money, BookingError> {
+        let kind: ShowKind = taken
+            .kind
+            .parse()
+            .map_err(|_| BookingError::Storage("corrupt show kind".into()))?;
+        let occupancy_bp =
+            i64::from(taken.sold_before) * i64::from(FULL_BP) / i64::from(taken.capacity.max(1));
+        let request = PriceRequest {
+            base: Money::from_cents(taken.price_cents),
+            occupancy_bp: u32::try_from(occupancy_bp).unwrap_or(FULL_BP),
+            sessions: 1,
+        };
+        calculate_total(&self.policies, kind, &request, quantity)
+    }
+}
+
+/// A. **Conditional update.** The check (`sold + n <= capacity`) and the
+/// write happen in one statement. PostgreSQL locks the row while it updates
+/// it; a concurrent update of the same row waits, and then **re-evaluates the
+/// `where` against the committed row**. So two buyers can never both see the
+/// last place free: the second one finds `sold` already increased.
+async fn take_atomic(
+    tx: &mut PgConnection,
+    session: SessionId,
+    places: i32,
+) -> Result<Taken, BookingError> {
+    let row = sqlx::query!(
+        r#"update sessions s
+              set sold = s.sold + $2
+             from shows sh
+            where s.id = $1 and sh.id = s.show_id and s.sold + $2 <= s.capacity
+        returning s.capacity, s.sold - $2 as "sold_before!", s.price_cents, sh.kind"#,
+        session.as_uuid(),
+        places,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(storage)?;
+
+    match row {
+        Some(row) => Ok(Taken {
+            capacity: row.capacity,
+            sold_before: row.sold_before,
+            price_cents: row.price_cents,
+            kind: row.kind,
+            retries: 0,
+        }),
+        // No row: either the session does not exist or it has no room.
+        None => Err(why_not(tx, session, places).await),
+    }
+}
+
+/// B. **Pessimistic lock.** `for update` locks the session row until the
+/// transaction ends: other bookings of the same session queue up behind it.
+/// Rust can then read, decide and write safely, at the price of holding the
+/// lock for two round trips.
+async fn take_pessimistic(
+    tx: &mut PgConnection,
+    session: SessionId,
+    places: i32,
+) -> Result<Taken, BookingError> {
+    let row = sqlx::query!(
+        "select s.capacity, s.sold, s.price_cents, sh.kind
+           from sessions s join shows sh on sh.id = s.show_id
+          where s.id = $1
+            for update of s",
+        session.as_uuid(),
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(storage)?
+    .ok_or(BookingError::SessionNotFound(session))?;
+
+    if row.sold + places > row.capacity {
+        return Err(insufficient(places, row.capacity - row.sold));
+    }
+    sqlx::query!(
+        "update sessions set sold = sold + $2 where id = $1",
+        session.as_uuid(),
+        places,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(storage)?;
+
+    Ok(Taken {
+        capacity: row.capacity,
+        sold_before: row.sold,
+        price_cents: row.price_cents,
+        kind: row.kind,
+        retries: 0,
+    })
+}
+
+/// C. **Optimistic lock**, like JPA's `@Version`. Read without locking,
+/// decide, and write only if `version` is still the one read. If another
+/// transaction got there first, the `update` matches no row and we read
+/// again, at most `max_retries` more times.
+async fn take_optimistic(
+    tx: &mut PgConnection,
+    session: SessionId,
+    places: i32,
+    max_retries: u32,
+) -> Result<Taken, BookingError> {
+    for attempt in 0..=max_retries {
+        let row = sqlx::query!(
+            "select s.capacity, s.sold, s.version, s.price_cents, sh.kind
+               from sessions s join shows sh on sh.id = s.show_id
+              where s.id = $1",
+            session.as_uuid(),
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(storage)?
+        .ok_or(BookingError::SessionNotFound(session))?;
+
+        if row.sold + places > row.capacity {
+            return Err(insufficient(places, row.capacity - row.sold));
+        }
+        let updated = sqlx::query!(
+            "update sessions set sold = sold + $2, version = version + 1
+              where id = $1 and version = $3",
+            session.as_uuid(),
+            places,
+            row.version,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(storage)?;
+
+        if updated.rows_affected() == 1 {
+            return Ok(Taken {
+                capacity: row.capacity,
+                sold_before: row.sold,
+                price_cents: row.price_cents,
+                kind: row.kind,
+                retries: attempt,
+            });
+        }
+    }
+    Err(BookingError::Storage(format!(
+        "session too busy: gave up after {} attempts",
+        max_retries + 1
+    )))
+}
+
+/// Explains why the conditional update matched no row.
+async fn why_not(tx: &mut PgConnection, session: SessionId, places: i32) -> BookingError {
+    let available = sqlx::query_scalar!(
+        "select capacity - sold from sessions where id = $1",
+        session.as_uuid()
+    )
+    .fetch_optional(&mut *tx)
+    .await;
+    match available {
+        Ok(Some(available)) => insufficient(places, available.unwrap_or(0)),
+        Ok(None) => BookingError::SessionNotFound(session),
+        Err(error) => storage(error),
+    }
+}
+
+fn insufficient(requested: i32, available: i32) -> BookingError {
+    BookingError::InsufficientCapacity {
+        requested: u32::try_from(requested).unwrap_or(0),
+        available: u32::try_from(available).unwrap_or(0),
+    }
+}
+
+/// Converts a database error into the domain's [`BookingError::Storage`]:
+/// the details go to the log, a generic message goes to the caller.
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "by value so it can be passed as `map_err(storage)`"
+)]
+pub(crate) fn storage(error: sqlx::Error) -> BookingError {
+    tracing::error!(%error, "booking store error");
+    BookingError::Storage("database unavailable".into())
+}

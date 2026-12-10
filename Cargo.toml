@@ -5,13 +5,14 @@ members = ["crates/*", "services/*", "tools/*"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-rust-version = "1.90"
+rust-version = "1.95" # AtomicU32::try_update (chapter 12)
 license = "Apache-2.0"
 repository = "https://github.com/vmvalle/taquilla-rs"
 
 # Versions are pinned once here; every crate opts in with `dep.workspace = true`.
 [workspace.dependencies]
 taquilla-domain = { path = "crates/domain" }
+taquilla-catalog = { path = "services/catalog" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Dates without the system clock: the domain receives "now" as a parameter.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }

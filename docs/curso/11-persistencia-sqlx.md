@@ -167,7 +167,7 @@ select layout as "layout: Json<Capacity>" ...          -- ": T": léelo como est
 
 ### De fila a dominio
 
-Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L202-L212 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L234-L243 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L245-L264 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
+Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L203-L213 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L235-L245 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L247-L267 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
 
 ```rust
 impl TryFrom<SessionRow> for Session {
@@ -199,7 +199,7 @@ Después, [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L4
 
 ## Transacciones
 
-[`publish`](../../services/catalog/src/repository/postgres.rs#L149-L199 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
+[`publish`](../../services/catalog/src/repository/postgres.rs#L149-L200 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
 
 ```rust
 let mut tx = self.pool.begin().await?;
@@ -264,12 +264,12 @@ async fn the_database_refuses_to_oversell(pool: PgPool) {
 
 Los tests llevan `#[ignore]` porque necesitan un servidor: `cargo test` funciona sin Docker, y se lanzan a propósito con `-- --ignored`. Cubren:
 
-- [publicar con sesiones y leerlo](../../services/catalog/tests/postgres.rs#L88-L104 "async fn publishes_a_show_with_its_sessions");
-- [buscar por ciudad sin distinguir mayúsculas](../../services/catalog/tests/postgres.rs#L113-L125 "async fn searches_by_city_ignoring_case") y [detalle inexistente](../../services/catalog/tests/postgres.rs#L106-L111 "async fn missing_show_is_none");
-- [**paridad con la memoria**](../../services/catalog/tests/postgres.rs#L127-L159 "async fn finds_the_same_as_the_memory_repository"): varios filtros y páginas deben dar exactamente el mismo resultado con los dos repositorios;
-- [que el *constraint* rechaza la sobreventa](../../services/catalog/tests/postgres.rs#L199-L221 "async fn the_database_refuses_to_oversell");
-- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L186-L197 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L223-L238 "async fn a_corrupt_row_is_reported");
-- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L240-L256 "async fn the_api_runs_on_postgres").
+- [publicar con sesiones y leerlo](../../services/catalog/tests/postgres.rs#L90-L106 "async fn publishes_a_show_with_its_sessions");
+- [buscar por ciudad sin distinguir mayúsculas](../../services/catalog/tests/postgres.rs#L115-L127 "async fn searches_by_city_ignoring_case") y [detalle inexistente](../../services/catalog/tests/postgres.rs#L108-L113 "async fn missing_show_is_none");
+- [**paridad con la memoria**](../../services/catalog/tests/postgres.rs#L129-L161 "async fn finds_the_same_as_the_memory_repository"): varios filtros y páginas deben dar exactamente el mismo resultado con los dos repositorios;
+- [que el *constraint* rechaza la sobreventa](../../services/catalog/tests/postgres.rs#L201-L223 "async fn the_database_refuses_to_oversell");
+- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L188-L199 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L225-L240 "async fn a_corrupt_row_is_reported");
+- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L242-L258 "async fn the_api_runs_on_postgres").
 
 Los 14 tests HTTP del capítulo 10 siguen igual, ahora con `MemoryRepository`: no necesitan base de datos y tardan milisegundos.
 
@@ -283,7 +283,7 @@ cargo sqlx prepare --workspace -- --all-targets
 
 Genera un JSON por consulta en [`.sqlx/`](../../.sqlx), que se sube al repositorio. Con `SQLX_OFFLINE=true`, o sin `DATABASE_URL`, las macros leen esos ficheros en lugar de conectarse. Si cambias una consulta y olvidas repetir `prepare`, no compila.
 
-El [CI](../../.github/workflows/ci.yml#L43-L75 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
+El [CI](../../.github/workflows/ci.yml#L43-L77 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
 
 ## Pruébalo tú
 
@@ -367,4 +367,4 @@ Experimentos:
 
 ---
 
-Anterior: [10 · API REST con Axum](10-api-rest-axum.md) · [Índice](README.md) · Siguiente: 12 · Concurrencia y consistencia
+Anterior: [10 · API REST con Axum](10-api-rest-axum.md) · [Índice](README.md) · Siguiente: [12 · Concurrencia y consistencia](12-concurrencia-reservas.md)

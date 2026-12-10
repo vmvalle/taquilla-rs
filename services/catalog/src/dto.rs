@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use taquilla_domain::catalog::Filter;
 use taquilla_domain::query::{Query, QueryError};
 use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
-use taquilla_domain::{SessionId, ShowId};
+use taquilla_domain::{Money, SessionId, ShowId};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -58,6 +58,8 @@ pub struct SessionDto {
     pub starts_at: DateTime<Utc>,
     /// Total places; nothing is sold yet, so all are available (module 12).
     pub available: u32,
+    /// Base price of one ticket.
+    pub price: Money,
     /// How the places are organized.
     pub capacity: Capacity,
 }
@@ -68,6 +70,7 @@ impl From<&Session> for SessionDto {
             id: session.id,
             starts_at: session.starts_at,
             available: session.capacity.total(),
+            price: session.price,
             capacity: session.capacity.clone(),
         }
     }
@@ -148,6 +151,8 @@ pub struct NewShowDto {
 pub struct NewSessionDto {
     /// Start time; must be in the future.
     pub starts_at: DateTime<Utc>,
+    /// Base price of one ticket; must not be negative.
+    pub price: Money,
     /// Places; must be more than zero.
     pub capacity: Capacity,
 }
@@ -169,6 +174,12 @@ pub enum InvalidShow {
     /// A session has no places.
     #[error("session {index} has no places")]
     EmptyCapacity {
+        /// Position of the session in the request.
+        index: usize,
+    },
+    /// A session has a negative price.
+    #[error("session {index} has a negative price")]
+    NegativePrice {
         /// Position of the session in the request.
         index: usize,
     },
@@ -198,10 +209,13 @@ impl NewShowDto {
                     })
                 } else if session.capacity.total() == 0 {
                     Err(InvalidShow::EmptyCapacity { index })
+                } else if session.price.cents() < 0 {
+                    Err(InvalidShow::NegativePrice { index })
                 } else {
                     Ok(Session {
                         id: SessionId::from(Uuid::new_v4()),
                         starts_at: session.starts_at,
+                        price: session.price,
                         capacity: session.capacity,
                     })
                 }
