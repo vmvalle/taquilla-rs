@@ -7,7 +7,9 @@
 pub mod api;
 pub mod dto;
 pub mod error;
+pub mod repository;
 pub mod state;
 
 pub use api::app;
+pub use repository::{CatalogRepository, MemoryRepository, PgRepository};
 pub use state::AppState;

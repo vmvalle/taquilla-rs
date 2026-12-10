@@ -1,17 +1,22 @@
-//! Catalog service: a REST API over the in-memory catalog.
+//! Catalog service: a REST API over PostgreSQL, or over memory.
 //!
 //! ```text
-//! cargo run -p taquilla-catalog                 # listens on 0.0.0.0:3000
+//! cargo run -p taquilla-catalog                 # in memory, on 0.0.0.0:3000
 //! cargo run -p taquilla-catalog -- --version    # prints the version
+//! docker compose up -d postgres
+//! DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-catalog
 //! CATALOG_ADDR=127.0.0.1:8080 CATALOG_SEED=data/seed.json cargo run -p taquilla-catalog
 //! ```
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
-use taquilla_catalog::{AppState, app};
+use sqlx::postgres::PgPoolOptions;
+use taquilla_catalog::repository::MIGRATOR;
+use taquilla_catalog::{AppState, CatalogRepository, MemoryRepository, PgRepository, app};
 use taquilla_domain::catalog::Catalog;
-use taquilla_domain::clock::SystemClock;
+use taquilla_domain::clock::{Clock, SystemClock};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -28,19 +33,63 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = std::env::var("CATALOG_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".into());
     let seed = std::env::var("CATALOG_SEED").unwrap_or_else(|_| "data/seed.json".into());
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
 
-    let json = tokio::fs::read_to_string(&seed)
+    // Two concrete types, so two calls to the generic `serve`: each branch
+    // compiles its own copy of the router.
+    if let Ok(url) = std::env::var("DATABASE_URL") {
+        let repo = PgRepository::new(connect(&url).await?);
+        if is_empty(&repo).await? {
+            for show in load_seed(&seed).await?.shows() {
+                repo.publish(show.clone()).await?;
+            }
+            tracing::info!(seed, "empty database seeded");
+        }
+        serve(&addr, AppState::new(repo, clock)).await
+    } else {
+        let catalog = load_seed(&seed).await?;
+        tracing::info!(shows = catalog.len(), "no DATABASE_URL: catalog in memory");
+        serve(&addr, AppState::new(MemoryRepository::new(catalog), clock)).await
+    }
+}
+
+/// Opens the pool and applies the pending migrations.
+///
+/// A small pool: each PostgreSQL connection is a server process. Size it
+/// for the database, not for the number of tasks.
+async fn connect(url: &str) -> anyhow::Result<sqlx::PgPool> {
+    let pool = PgPoolOptions::new()
+        .max_connections(10)
+        .acquire_timeout(Duration::from_secs(3))
+        .connect(url)
         .await
-        .with_context(|| format!("cannot read the catalog seed at {seed}"))?;
-    let catalog =
-        Catalog::from_json(&json).with_context(|| format!("{seed} is not a valid catalog"))?;
-    let shows = catalog.len();
-    let state = AppState::new(catalog, Arc::new(SystemClock));
+        .context("cannot connect to PostgreSQL")?;
+    MIGRATOR
+        .run(&pool)
+        .await
+        .context("cannot apply the migrations")?;
+    Ok(pool)
+}
 
-    let listener = TcpListener::bind(&addr)
+async fn is_empty(repo: &PgRepository) -> anyhow::Result<bool> {
+    let any: bool = sqlx::query_scalar("select exists (select 1 from shows)")
+        .fetch_one(repo.pool())
+        .await?;
+    Ok(!any)
+}
+
+async fn load_seed(path: &str) -> anyhow::Result<Catalog> {
+    let json = tokio::fs::read_to_string(path)
+        .await
+        .with_context(|| format!("cannot read the catalog seed at {path}"))?;
+    Catalog::from_json(&json).with_context(|| format!("{path} is not a valid catalog"))
+}
+
+async fn serve<R: CatalogRepository>(addr: &str, state: AppState<R>) -> anyhow::Result<()> {
+    let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {addr}"))?;
-    tracing::info!(addr = %listener.local_addr()?, shows, "catalog listening");
+    tracing::info!(addr = %listener.local_addr()?, "catalog listening");
 
     // `with_graceful_shutdown`: on the signal, stop accepting connections
     // and let the requests in progress finish.

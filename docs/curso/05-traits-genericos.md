@@ -171,7 +171,7 @@ Detalles que conviene entender:
 
 - [`insert`](../../crates/domain/src/repository.rs#L42-L51 "fn insert @2") usa la **API `entry`**: busca la clave una sola vez y decide si insertar. En Java harías `containsKey` + `put` (dos búsquedas) o `putIfAbsent`.
 - [`find`](../../crates/domain/src/repository.rs#L53-L55 "fn find @2") devuelve `Option<&Show>`: un préstamo del repositorio, sin copiar el espectáculo.
-- [`publish`](../../crates/domain/src/repository.rs#L72-L94 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
+- [`publish`](../../crates/domain/src/repository.rs#L86-L103 "pub fn publish") es genérica en `R: ShowRepository` y valida título y ciudad antes de insertar.
 
 ## La regla de coherencia
 

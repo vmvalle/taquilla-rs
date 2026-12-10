@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) as \"total!\"\n               from shows\n               where ($1::text is null or kind = $1)\n                 and ($2::text is null or city_key = $2)\n                 and ($3::text is null or strpos(title_key, $3) > 0)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "17b08c80debb3d0a81b91a9dff162bbb3139a0eaee385d2d1e3dd0a8a6efd18c"
+}
