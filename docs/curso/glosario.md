@@ -71,6 +71,17 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 
 | Rust | Más parecido en Java |
 |------|----------------------|
+| `let` / `let mut` | variable `final` / variable normal |
+| *shadowing* (`let x` repetido) | no hay equivalente: redeclarar en el mismo ámbito es un error |
+| `u32`, `usize` | no hay equivalente: enteros sin signo |
+| `String` / `&str` | `StringBuilder` / un `String` prestado de solo lectura |
+| `struct` | campos de una clase (o un `record`) |
+| función asociada (`Venue::new`) | método estático o constructor |
+| `&self` / `&mut self` / `self` | `this` para leer / para modificar / consumiendo el objeto |
+| `#[derive(...)]` | `equals`, `hashCode`, `toString` generados |
+| `Display` / `Debug` | `toString()` para personas / para depurar |
+| `match` | `switch` exhaustivo con patrones |
+| `panic!` | error no recuperable; no se captura como una excepción |
 | crate | artefacto (jar) |
 | workspace | proyecto Maven multimódulo |
 | `Cargo.toml` | `pom.xml` |

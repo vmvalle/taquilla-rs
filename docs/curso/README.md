@@ -12,6 +12,7 @@ La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taq
 | Pieza | Dónde |
 |-------|-------|
 | Capítulos del curso (este texto) | [`docs/curso/`](.) |
+| Arquitectura del sistema: componentes y cómo se comunican | [`arquitectura.md`](arquitectura.md) |
 | Plan de estudio original, por módulos | [`docs/plan/`](../plan/README.md) |
 | Caso práctico: arquitectura, glosario y requisitos | [`docs/plan/00-caso-practico.md`](../plan/00-caso-practico.md) |
 | Especificaciones vivas (OpenSpec) | [`openspec/specs/`](../../openspec/specs) |
@@ -20,6 +21,9 @@ La idea central: **no se estudia un concepto en abstracto, se estudia cuando Taq
 | Herramienta que genera esta web | [`tools/course-site/`](../../tools/course-site) |
 
 Cada módulo es una rama de Git Flow (`feature/mNN-tema`) con su propio cambio de OpenSpec: `proposal.md` (por qué), `design.md` (cómo y qué alternativas se descartaron), `specs/` (qué comportamiento queda garantizado) y `tasks.md` (pasos verificables). Leer el cambio antes del capítulo es una buena forma de ver el «porqué» de cada decisión.
+
+> [!TIP]
+> ¿Nunca has escrito Rust? Empieza por el [capítulo 00](00-fundamentos.md): repasa la sintaxis básica (variables, tipos, funciones, `struct` en lugar de clases...) con ejemplos pequeños antes de entrar en el proyecto. Si ya la conoces, salta directamente al 01.
 
 ## Cómo estudiar cada capítulo
 
@@ -36,6 +40,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 
 | # | Capítulo | Concepto de Rust | Pieza de Taquilla |
 |---|----------|------------------|-------------------|
+| 00 | [Fundamentos del lenguaje](00-fundamentos.md) | variables, tipos, funciones, control de flujo, `String`/`&str`, `struct` + `impl`, enums, `Option`, `Result`, traits | crate de práctica `taquilla-basics` |
 | 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, Cargo, workspaces, ediciones | esqueleto del repositorio |
 | 02 | [Ownership y borrowing](02-ownership-borrowing.md) | move, préstamos, slices | totales sin copias, pago por movimiento |
 | 03 | [Structs, enums y pattern matching](03-structs-enums-dominio.md) | tipos algebraicos, `match`, `Option`, *typestate* | modelo de espectáculos y ciclo de vida de la reserva |
@@ -54,7 +59,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 16 | [Observabilidad y producción](16-observabilidad-produccion.md) | `tracing` y *spans*, `Option<Layer>`, `for<'de>`, métricas, sondas, Docker multietapa, `cargo deny` | `taquilla-service`, imágenes `distroless`, `docker compose` con Prometheus y Jaeger |
 | 17 | [Rendimiento y cierre](17-rendimiento-cierre.md) | `criterion` y `black_box`, SIMD con `memchr`, perfiles de compilación, *flamegraphs*, pruebas de carga | benchmarks del dominio, informe frente a Spring Boot, retrospectiva |
 
-Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
+Anexos: [Arquitectura del sistema](arquitectura.md) · [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md) · [La saga de venta paso a paso](saga.md) · [Informe de rendimiento](../informe-rendimiento.md) · [Retrospectiva](../retrospectiva.md).
 
 ## Convenciones
 

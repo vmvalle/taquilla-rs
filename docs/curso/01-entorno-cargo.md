@@ -298,4 +298,4 @@ Experimentos recomendados:
 
 ---
 
-Anterior: — · [Índice](README.md) · Siguiente: [02 · Ownership y borrowing](02-ownership-borrowing.md)
+Anterior: [00 · Fundamentos del lenguaje](00-fundamentos.md) · [Índice](README.md) · Siguiente: [02 · Ownership y borrowing](02-ownership-borrowing.md)

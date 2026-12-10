@@ -22,6 +22,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 
 | # | Módulo | Concepto de Rust | Pieza de Taquilla | Semana |
 |---|--------|------------------|-------------------|--------|
+| 00 | [Fundamentos del lenguaje](../curso/00-fundamentos.md) (añadido tras la 1.0) | variables, tipos, funciones, control de flujo, `struct` + `impl`, enums, traits | crate de práctica `taquilla-basics` | 0 |
 | 01 | [Entorno, Cargo y workspace](01-entorno-cargo.md) | toolchain, cargo, workspaces | esqueleto del repositorio | 1 |
 | 02 | [Ownership y borrowing](02-ownership-borrowing.md) | move, préstamos, slices | totales de reserva sin clonar, transición por movimiento | 1 |
 | 03 | [Structs, enums y pattern matching](03-structs-enums-dominio.md) | tipos algebraicos, `match`, `Option` | modelo de dominio y máquina de estados de la reserva | 2 |
