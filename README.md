@@ -11,14 +11,16 @@ Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada m�
 
 ## Arranque rápido
 
-Requisitos: [`rustup`](https://rustup.rs) (el toolchain se instala solo gracias a `rust-toolchain.toml`).
+Requisitos: [`rustup`](https://rustup.rs) (el toolchain se instala solo gracias a `rust-toolchain.toml`), `protoc` para generar el código gRPC (`apt install protobuf-compiler` o `brew install protobuf`) y Docker para PostgreSQL.
 
 ```bash
 cargo run -p taquilla-catalog            # API REST del catálogo en http://localhost:3000 (en memoria)
 docker compose up -d postgres            # PostgreSQL para desarrollo
 DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-catalog
 cargo test -p taquilla-catalog --test postgres -- --ignored   # tests contra PostgreSQL (con DATABASE_URL)
-cargo test -p taquilla-booking --test concurrency -- --ignored # 1.000 compradores a la vez, sin sobreventa
+cargo test -p taquilla-booking -- --ignored                    # reservas: concurrencia y gRPC contra PostgreSQL
+cargo run -p taquilla-booking            # servicio interno de reservas (gRPC en :50051)
+cargo run -p taquilla-gateway            # API pública REST + SSE en http://localhost:8080
 cargo run -p taquilla-payments           # cobros simulados con apagado ordenado (Ctrl+C)
 cargo test --workspace                   # tests unitarios, de integración y doctests
 cargo fmt --all --check                  # formato
@@ -32,8 +34,10 @@ cargo run -p course-site -- build        # genera la web en site-dist/
 ```
 Cargo.toml            workspace (versiones, lints y perfiles centralizados)
 crates/domain/        tipos y reglas de negocio puras, sin I/O
+crates/proto/         contratos Protocol Buffers y código gRPC generado
 services/catalog/     servicio de catálogo: API REST con Axum sobre PostgreSQL (SQLx)
-services/booking/     servicio de reservas: tres estrategias sin sobreventa, idempotencia y expiración
+services/booking/     servicio de reservas (gRPC): tres estrategias sin sobreventa, idempotencia y expiración
+services/gateway/     única puerta pública: REST + SSE que traduce a gRPC
 services/payments/    servicio de pagos: cola de cobros y expiración de reservas
 migrations/           esquema SQL versionado (sqlx migrate)
 .sqlx/                metadatos de las consultas para compilar sin base de datos

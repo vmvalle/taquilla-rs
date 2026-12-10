@@ -86,7 +86,7 @@ fn main() {
 }
 ```
 
-Los campos privados son la herramienta más potente: [`Money`](../../crates/domain/src/money.rs#L10-L24 "pub struct Money") solo se construye con sus constructores, y el estado de [`Booking`](../../crates/domain/src/booking.rs#L172-L183 "pub struct Booking {") solo cambia con sus transiciones. Ningún código externo puede dejarlos en un estado inválido.
+Los campos privados son la herramienta más potente: [`Money`](../../crates/domain/src/money.rs#L10-L24 "pub struct Money") solo se construye con sus constructores, y el estado de [`Booking`](../../crates/domain/src/booking.rs#L189-L200 "pub struct Booking {") solo cambia con sus transiciones. Ningún código externo puede dejarlos en un estado inválido.
 
 Ejemplos de cada nivel en Taquilla:
 
@@ -146,7 +146,7 @@ Los bloques de código de la documentación **se compilan y ejecutan** con `carg
 
 - La [documentación del crate](../../crates/domain/src/lib.rs#L1-L17 "//! Taquilla domain") muestra la fachada en uso.
 - [`page`](../../crates/domain/src/catalog.rs#L275-L293 "pub fn page<T>") documenta los casos límite.
-- [`reserve`](../../crates/domain/src/error.rs#L81-L103 "pub fn reserve") muestra el éxito y el error.
+- [`reserve`](../../crates/domain/src/error.rs#L85-L107 "pub fn reserve") muestra el éxito y el error.
 - Los [errores de ownership provocados](errores-ownership.md) son una página de este curso incluida como documentación con `#[doc = include_str!(...)]`: cada ejemplo `compile_fail` debe fallar **con el código de error documentado**, o el test falla.
 
 Trucos útiles:
@@ -206,7 +206,7 @@ cargo test -p taquilla-domain -- --nocapture   # muestra los println! de los tes
 
 ## Clippy y lints
 
-Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L37-L51 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
+Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L46-L60 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
 
 - `unsafe_code = "forbid"`: el dominio no necesita `unsafe`, y `forbid` impide que nadie lo reactive localmente.
 - Clippy `all` y `pedantic` como avisos, que la CI convierte en errores.

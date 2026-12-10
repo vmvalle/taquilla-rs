@@ -283,7 +283,7 @@ cargo sqlx prepare --workspace -- --all-targets
 
 Genera un JSON por consulta en [`.sqlx/`](../../.sqlx), que se sube al repositorio. Con `SQLX_OFFLINE=true`, o sin `DATABASE_URL`, las macros leen esos ficheros en lugar de conectarse. Si cambias una consulta y olvidas repetir `prepare`, no compila.
 
-El [CI](../../.github/workflows/ci.yml#L43-L77 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
+El [CI](../../.github/workflows/ci.yml#L45-L81 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
 
 ## Pruébalo tú
 

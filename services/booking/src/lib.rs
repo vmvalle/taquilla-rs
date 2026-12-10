@@ -8,9 +8,16 @@
 //! atomics.
 
 pub mod expiration;
+pub mod feed;
+pub mod grpc;
 pub mod quota;
 pub mod store;
 pub mod strategy;
 
-pub use store::{BookingConfig, BookingRequest, BookingStore, MIGRATOR, Reservation};
+pub use feed::AvailabilityFeed;
+pub use grpc::BookingService;
+pub use store::{
+    BookingConfig, BookingRequest, BookingState, BookingStore, MIGRATOR, Reservation,
+    SessionAvailability,
+};
 pub use strategy::Strategy;

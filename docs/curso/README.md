@@ -48,6 +48,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 10 | [API REST con Axum](10-api-rest-axum.md) | rutas, extractores, `IntoResponse`, capas de Tower, tests con `oneshot`, *features* | servicio `catalog` |
 | 11 | [Persistencia con SQLx](11-persistencia-sqlx.md) | Migraciones, `query!`, transacciones, repositorio asíncrono genérico, `#[sqlx::test]` | `PgRepository` del catálogo |
 | 12 | [Concurrencia y consistencia](12-concurrencia-reservas.md) | `Send`/`Sync`, atómicos y `Ordering`, estrategias de bloqueo, idempotencia, `SKIP LOCKED` | servicio `booking` |
+| 13 | [gRPC con Tonic](13-grpc-tonic.md) | Protocol Buffers, `build.rs`, *streaming*, regla del huérfano, plazos, SSE | `booking` gRPC y `gateway` |
 
 Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md).
 

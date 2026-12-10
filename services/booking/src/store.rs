@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::migrate::Migrator;
 use sqlx::{PgConnection, PgPool};
+use taquilla_domain::booking::BookingStatus;
 use taquilla_domain::pricing::{
     FULL_BP, Policies, PriceRequest, calculate_total, default_policies,
 };
@@ -45,11 +46,96 @@ pub struct Reservation {
     pub total: Money,
     /// When the hold ends if nobody pays.
     pub expires_at: DateTime<Utc>,
+    /// Where the booking is in its life cycle.
+    pub state: BookingState,
     /// `true` if this is an earlier booking returned again because the
     /// idempotency key was already used.
     pub replayed: bool,
     /// Optimistic attempts that lost against another transaction.
     pub retries: u32,
+    /// Free places of the session right after this change, when it changed
+    /// them (a new booking or a cancellation). `None` otherwise.
+    pub availability: Option<SessionAvailability>,
+}
+
+/// The state column of `bookings`. A plain enum, unlike the domain's
+/// `BookingStatus`, whose variants carry data the table keeps in other
+/// columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookingState {
+    /// Places held until `expires_at`.
+    Pending,
+    /// Paid, tickets not issued yet.
+    Paid,
+    /// Tickets issued.
+    Issued,
+    /// Not paid in time.
+    Expired,
+    /// Cancelled.
+    Cancelled,
+}
+
+impl BookingState {
+    /// The value stored in the `status` column.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Paid => "paid",
+            Self::Issued => "issued",
+            Self::Expired => "expired",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    fn parse(text: &str) -> Result<Self, BookingError> {
+        [
+            Self::Pending,
+            Self::Paid,
+            Self::Issued,
+            Self::Expired,
+            Self::Cancelled,
+        ]
+        .into_iter()
+        .find(|state| state.as_str() == text)
+        .ok_or_else(|| BookingError::Storage("corrupt booking status".into()))
+    }
+
+    /// The domain state, to ask the domain which transitions are allowed.
+    /// The data the table does not keep (a reason, a ticket count) is left
+    /// empty: the transition table does not look at it.
+    fn to_domain(self, expires_at: DateTime<Utc>) -> BookingStatus {
+        match self {
+            Self::Pending => BookingStatus::Pending { expires_at },
+            Self::Paid => BookingStatus::Paid,
+            Self::Issued => BookingStatus::Issued { tickets: 0 },
+            Self::Expired => BookingStatus::Expired,
+            Self::Cancelled => BookingStatus::Cancelled {
+                reason: String::new(),
+            },
+        }
+    }
+}
+
+/// Free places of a session at one moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionAvailability {
+    /// The session.
+    pub session: SessionId,
+    /// Places not sold or held.
+    pub available: u32,
+    /// Total places.
+    pub capacity: u32,
+}
+
+impl SessionAvailability {
+    pub(crate) fn from_columns(session: Uuid, capacity: i32, sold: i32) -> Self {
+        Self {
+            session: SessionId::from(session),
+            available: u32::try_from(capacity - sold).unwrap_or(0),
+            capacity: u32::try_from(capacity).unwrap_or(0),
+        }
+    }
 }
 
 /// Settings of the store.
@@ -187,30 +273,165 @@ impl BookingStore {
             quantity,
             total,
             expires_at,
+            state: BookingState::Pending,
             replayed: false,
             retries: taken.retries,
+            availability: Some(SessionAvailability::from_columns(
+                *request.session.as_uuid(),
+                taken.capacity,
+                taken.sold_before + places,
+            )),
         })
+    }
+
+    /// The booking with this id.
+    ///
+    /// # Errors
+    /// [`BookingError::BookingNotFound`] or [`BookingError::Storage`].
+    pub async fn get(&self, id: BookingId) -> Result<Reservation, BookingError> {
+        let row = sqlx::query!(
+            r#"select id, session_id, quantity, status, total_cents, expires_at as "expires_at!"
+               from bookings where id = $1"#,
+            id.as_uuid()
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        .ok_or(BookingError::BookingNotFound(id))?;
+        Ok(Reservation {
+            id,
+            session: SessionId::from(row.session_id),
+            quantity: u32::try_from(row.quantity).unwrap_or(0),
+            total: Money::from_cents(row.total_cents),
+            expires_at: row.expires_at,
+            state: BookingState::parse(&row.status)?,
+            replayed: false,
+            retries: 0,
+            availability: None,
+        })
+    }
+
+    /// Cancels a pending or paid booking and gives its places back, in one
+    /// transaction. The domain decides whether the transition is allowed.
+    ///
+    /// # Errors
+    /// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
+    /// or [`BookingError::Storage`].
+    pub async fn cancel(&self, id: BookingId) -> Result<Reservation, BookingError> {
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        let mut booking = locked(&mut tx, id).await?;
+        booking
+            .state
+            .to_domain(booking.expires_at)
+            .check_transition(&BookingStatus::Cancelled {
+                reason: String::new(),
+            })?;
+
+        sqlx::query!(
+            "update bookings set status = 'cancelled' where id = $1",
+            id.as_uuid()
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(storage)?;
+        let session = sqlx::query!(
+            "update sessions set sold = sold - $2 where id = $1 returning capacity, sold",
+            booking.session.as_uuid(),
+            i32::try_from(booking.quantity).unwrap_or(0),
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
+
+        booking.state = BookingState::Cancelled;
+        booking.availability = Some(SessionAvailability::from_columns(
+            *booking.session.as_uuid(),
+            session.capacity,
+            session.sold,
+        ));
+        Ok(booking)
+    }
+
+    /// Marks a pending booking as paid, unless its hold ended before `now`
+    /// (even if the expiration job has not run yet).
+    ///
+    /// # Errors
+    /// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
+    /// or [`BookingError::Storage`].
+    pub async fn confirm_payment(
+        &self,
+        id: BookingId,
+        now: DateTime<Utc>,
+    ) -> Result<Reservation, BookingError> {
+        let mut tx = self.pool.begin().await.map_err(storage)?;
+        let mut booking = locked(&mut tx, id).await?;
+        let current = if booking.state == BookingState::Pending && booking.expires_at <= now {
+            BookingStatus::Expired
+        } else {
+            booking.state.to_domain(booking.expires_at)
+        };
+        current.check_transition(&BookingStatus::Paid)?;
+
+        sqlx::query!(
+            "update bookings set status = 'paid' where id = $1",
+            id.as_uuid()
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(storage)?;
+        tx.commit().await.map_err(storage)?;
+        booking.state = BookingState::Paid;
+        Ok(booking)
+    }
+
+    /// Free places of a session right now.
+    ///
+    /// # Errors
+    /// [`BookingError::SessionNotFound`] or [`BookingError::Storage`].
+    pub async fn availability(
+        &self,
+        session: SessionId,
+    ) -> Result<SessionAvailability, BookingError> {
+        let row = sqlx::query!(
+            "select capacity, sold from sessions where id = $1",
+            session.as_uuid()
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        .ok_or(BookingError::SessionNotFound(session))?;
+        Ok(SessionAvailability::from_columns(
+            *session.as_uuid(),
+            row.capacity,
+            row.sold,
+        ))
     }
 
     /// The booking created earlier with this idempotency key, if any.
     async fn find_by_key(&self, key: &str) -> Result<Option<Reservation>, BookingError> {
-        let row = sqlx::query!(
-            r#"select id, session_id, quantity, total_cents, expires_at as "expires_at!"
+        let Some(row) = sqlx::query!(
+            r#"select id, session_id, quantity, status, total_cents, expires_at as "expires_at!"
                from bookings
                where idempotency_key = $1"#,
             key
         )
         .fetch_optional(&self.pool)
         .await
-        .map_err(storage)?;
-        Ok(row.map(|row| Reservation {
+        .map_err(storage)?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Reservation {
             id: BookingId::from(row.id),
             session: SessionId::from(row.session_id),
             quantity: u32::try_from(row.quantity).unwrap_or(0),
             total: Money::from_cents(row.total_cents),
             expires_at: row.expires_at,
+            state: BookingState::parse(&row.status)?,
             replayed: true,
             retries: 0,
+            availability: None,
         }))
     }
 
@@ -230,6 +451,32 @@ impl BookingStore {
         };
         calculate_total(&self.policies, kind, &request, quantity)
     }
+}
+
+/// Reads a booking and locks its row until the transaction ends, so that a
+/// payment and a cancellation of the same booking cannot interleave.
+async fn locked(tx: &mut PgConnection, id: BookingId) -> Result<Reservation, BookingError> {
+    let row = sqlx::query!(
+        r#"select session_id, quantity, status, total_cents, expires_at as "expires_at!"
+           from bookings where id = $1
+           for update"#,
+        id.as_uuid()
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(storage)?
+    .ok_or(BookingError::BookingNotFound(id))?;
+    Ok(Reservation {
+        id,
+        session: SessionId::from(row.session_id),
+        quantity: u32::try_from(row.quantity).unwrap_or(0),
+        total: Money::from_cents(row.total_cents),
+        expires_at: row.expires_at,
+        state: BookingState::parse(&row.status)?,
+        replayed: false,
+        retries: 0,
+        availability: None,
+    })
 }
 
 /// A. **Conditional update.** The check (`sold + n <= capacity`) and the

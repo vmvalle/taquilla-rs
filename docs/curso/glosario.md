@@ -28,6 +28,8 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Almacén de reservas | `BookingStore` | Reserva plazas en PostgreSQL. |
 | Estrategia de reserva | `Strategy` | `Atomic`, `Pessimistic`, `Optimistic`. |
 | Clave de idempotencia | `idempotency_key` | La misma compra repetida reserva una sola vez. |
+| Pasarela (pública) | `gateway` | Servicio REST que traduce a gRPC. |
+| Disponibilidad | `Availability` | Plazas libres de una sesión, emitidas en *streaming*. |
 | Cupo | `Quota` | Contador atómico de plazas en memoria (capítulo 12). |
 | Vendidas | `sold` | Columna de `sessions`. |
 | Evento de dominio | `DomainEvent` | Mensaje del bus. |

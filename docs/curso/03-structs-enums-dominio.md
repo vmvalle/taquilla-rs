@@ -145,7 +145,7 @@ fn main() {}
 Cuando solo interesa una variante, `match` es demasiado largo:
 
 - [`Capacity::zone`](../../crates/domain/src/show.rs#L142-L151 "pub fn zone") usa **`let ... else`**: si el aforo no es por zonas, sale pronto con `None`; si lo es, `zones` queda disponible en el resto de la función.
-- [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L202-L207 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
+- [`Booking::is_overdue`](../../crates/domain/src/booking.rs#L219-L224 "pub fn is_overdue") usa **`matches!`** con una guarda (`if expires_at <= now`): devuelve `bool` sin escribir el `match` completo.
 - `if let Some(z) = capacity.zone("floor") { ... }` ejecuta el bloque solo si hay valor.
 
 ## `Option<T>`: adiós a `null`
@@ -182,16 +182,16 @@ El ciclo de vida está en [`BookingStatus`](../../crates/domain/src/booking.rs#L
 | `Paid` | `Issued`, `Cancelled` (reembolso) |
 | `Issued`, `Expired`, `Cancelled` | ninguna (terminales) |
 
-La tabla vive en un único sitio, [`can_become`](../../crates/domain/src/booking.rs#L144-L159 "const fn can_become"), como un `matches!` sobre la pareja `(estado actual, estado siguiente)`. Los métodos públicos ([`mark_paid`](../../crates/domain/src/booking.rs#L209-L215 "pub fn mark_paid"), `expire`, `cancel`, `mark_issued`) delegan en [`transition`](../../crates/domain/src/booking.rs#L243-L253 "fn transition"), que devuelve `Result<(), InvalidTransition>`.
+La tabla vive en un único sitio, [`can_become`](../../crates/domain/src/booking.rs#L161-L176 "const fn can_become"), como un `matches!` sobre la pareja `(estado actual, estado siguiente)`. Los métodos públicos ([`mark_paid`](../../crates/domain/src/booking.rs#L226-L232 "pub fn mark_paid"), `expire`, `cancel`, `mark_issued`) delegan en [`transition`](../../crates/domain/src/booking.rs#L260-L264 "fn transition"), que devuelve `Result<(), InvalidTransition>`.
 
 Decisiones que merece la pena mirar:
 
-- El campo `status` de [`Booking`](../../crates/domain/src/booking.rs#L172-L183 "pub struct Booking {") es **privado**. Desde fuera del módulo solo se puede leer con [`status()`](../../crates/domain/src/booking.rs#L196-L200 "pub fn status") y cambiar con las transiciones. Un estado inválido no se puede escribir a mano. (La visibilidad se estudia en el capítulo 07).
-- [`InvalidTransition`](../../crates/domain/src/booking.rs#L162-L170 "pub struct InvalidTransition") guarda los nombres como `&'static str` obtenidos de [`BookingStatus::name`](../../crates/domain/src/booking.rs#L122-L133 "pub const fn name"). El plan original usaba `format!("{:?}", estado)`, que reserva memoria en cada error; los literales cuestan cero.
+- El campo `status` de [`Booking`](../../crates/domain/src/booking.rs#L189-L200 "pub struct Booking {") es **privado**. Desde fuera del módulo solo se puede leer con [`status()`](../../crates/domain/src/booking.rs#L213-L217 "pub fn status") y cambiar con las transiciones. Un estado inválido no se puede escribir a mano. (La visibilidad se estudia en el capítulo 07).
+- [`InvalidTransition`](../../crates/domain/src/booking.rs#L179-L187 "pub struct InvalidTransition") guarda los nombres como `&'static str` obtenidos de [`BookingStatus::name`](../../crates/domain/src/booking.rs#L122-L133 "pub const fn name"). El plan original usaba `format!("{:?}", estado)`, que reserva memoria en cada error; los literales cuestan cero.
 - `cancel(reason: impl Into<String>)` acepta tanto `&str` como `String`. Si quien llama ya tiene un `String`, se mueve sin copiar.
-- `is_overdue(now)` recibe la hora como parámetro en lugar de llamar a `Utc::now()`. Los tests controlan el reloj, y además el dominio no depende del reloj del sistema: `chrono` se usa [sin la característica `clock`](../../Cargo.toml#L17-L35 "chrono = ").
+- `is_overdue(now)` recibe la hora como parámetro en lugar de llamar a `Utc::now()`. Los tests controlan el reloj, y además el dominio no depende del reloj del sistema: `chrono` se usa [sin la característica `clock`](../../Cargo.toml#L18-L44 "chrono = ").
 
-El test [`transition_table`](../../crates/domain/src/booking.rs#L310-L352 "fn transition_table") recorre las 25 celdas de la tabla (5 estados de origen por 5 de destino) y comprueba también que, tras un error, el estado no cambia.
+El test [`transition_table`](../../crates/domain/src/booking.rs#L321-L363 "fn transition_table") recorre las 25 celdas de la tabla (5 estados de origen por 5 de destino) y comprueba también que, tras un error, el estado no cambia.
 
 ## La alternativa: *typestate*
 

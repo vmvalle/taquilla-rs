@@ -13,6 +13,7 @@ repository = "https://github.com/vmvalle/taquilla-rs"
 [workspace.dependencies]
 taquilla-domain = { path = "crates/domain" }
 taquilla-catalog = { path = "services/catalog" }
+taquilla-proto = { path = "crates/proto" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Dates without the system clock: the domain receives "now" as a parameter.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
@@ -32,6 +33,14 @@ tower = { version = "0.5.3", default-features = false }
 tower-http = { version = "0.7.1", default-features = false }
 # SQL checked at compile time against a real database (or the `.sqlx` cache).
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "chrono", "json"] }
+# gRPC: Tonic over HTTP/2, with Prost for the Protocol Buffers messages.
+tonic = "0.14.9"
+tonic-prost = "0.14.9"
+tonic-prost-build = "0.14.9"
+tonic-health = "0.14.9"
+tonic-reflection = "0.14.9"
+prost = "0.14.6"
+tokio-stream = { version = "0.1.19", default-features = false }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
