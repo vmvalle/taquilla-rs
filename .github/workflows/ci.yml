@@ -61,7 +61,12 @@ jobs:
           --health-retries 15
     env:
       DATABASE_URL: postgres://taquilla:taquilla@localhost:5432/taquilla
+      NATS_URL: nats://localhost:4222
     steps:
+      # Not a `services:` entry: those cannot pass arguments, and JetStream
+      # needs `-js`.
+      - name: Start NATS with JetStream
+        run: docker run -d --name nats -p 4222:4222 nats:2-alpine -js
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -79,6 +84,8 @@ jobs:
         run: cargo test -p taquilla-catalog --test postgres -- --ignored
       - name: Bookings (concurrency and gRPC) against PostgreSQL
         run: cargo test -p taquilla-booking -- --ignored
+      - name: Outbox, consumers and NATS JetStream
+        run: cargo test -p taquilla-events -- --ignored
 
   # Informative: line coverage of the workspace, shown in the run summary.
   # It does not block merges; `verify` is the required check.

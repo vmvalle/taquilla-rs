@@ -5,10 +5,12 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
-use taquilla_domain::BookingError;
 use taquilla_domain::clock::Clock;
+use taquilla_domain::{BookingError, BookingId};
+use taquilla_events::{DomainEvent, Envelope, outbox};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 use crate::feed::AvailabilityFeed;
 use crate::store::{SessionAvailability, storage};
@@ -26,6 +28,7 @@ pub struct Released {
 
 /// Marks as expired up to `batch` pending bookings whose hold ended at
 /// `now`, and returns their places to the sessions, in **one statement**.
+/// The `BookingExpired` events go to the outbox in the same transaction.
 ///
 /// `for update skip locked` takes only rows nobody else has locked: two
 /// copies of this job (two replicas of the service) share the work instead
@@ -41,7 +44,8 @@ pub async fn release_expired(
 ) -> Result<Released, BookingError> {
     // Data-modifying CTEs: `expired` changes `bookings`, `restored` changes
     // `sessions`, and the final `select` reports. All in one statement, so
-    // in one transaction.
+    // in one atomic change.
+    let mut tx = pool.begin().await.map_err(storage)?;
     let rows = sqlx::query!(
         r#"with expired as (
                update bookings b
@@ -52,7 +56,7 @@ pub async fn release_expired(
                                 order by expires_at
                                 limit $2
                                   for update skip locked)
-            returning b.session_id, b.quantity
+            returning b.id, b.session_id, b.quantity
            ), released as (
                select session_id, sum(quantity)::int4 as places
                  from expired
@@ -65,19 +69,34 @@ pub async fn release_expired(
             returning s.id, s.capacity, s.sold, r.places
            )
            select id as "session!", capacity as "capacity!", sold as "sold!", places as "places!",
-                  (select count(*) from expired) as "bookings!"
+                  (select array_agg(id) from expired) as "expired!: Vec<Uuid>"
              from restored"#,
         now,
         batch,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await
     .map_err(storage)?;
 
+    // Every row carries the same list of expired bookings.
+    let expired = rows
+        .first()
+        .map(|row| row.expired.as_slice())
+        .unwrap_or_default();
+    let events: Vec<_> = expired
+        .iter()
+        .map(|&id| {
+            let event = DomainEvent::BookingExpired {
+                booking_id: BookingId::from(id),
+            };
+            Envelope::new(event, None, now)
+        })
+        .collect();
+    outbox::enqueue(&mut tx, &events).await.map_err(storage)?;
+    tx.commit().await.map_err(storage)?;
+
     let mut released = Released {
-        bookings: rows
-            .first()
-            .map_or(0, |row| u64::try_from(row.bookings).unwrap_or(0)),
+        bookings: events.len() as u64,
         ..Released::default()
     };
     for row in rows {

@@ -49,6 +49,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 11 | [Persistencia con SQLx](11-persistencia-sqlx.md) | Migraciones, `query!`, transacciones, repositorio asíncrono genérico, `#[sqlx::test]` | `PgRepository` del catálogo |
 | 12 | [Concurrencia y consistencia](12-concurrencia-reservas.md) | `Send`/`Sync`, atómicos y `Ordering`, estrategias de bloqueo, idempotencia, `SKIP LOCKED` | servicio `booking` |
 | 13 | [gRPC con Tonic](13-grpc-tonic.md) | Protocol Buffers, `build.rs`, *streaming*, regla del huérfano, plazos, SSE | `booking` gRPC y `gateway` |
+| 14 | [Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md) | enums con serde, futuros `Send`, idempotencia | outbox, relay a NATS JetStream, consumidores y DLQ |
 
 Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md) · [Estrategias de reserva medidas](estrategias-reserva.md).
 

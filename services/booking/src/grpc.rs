@@ -65,6 +65,7 @@ impl Booking for BookingService {
         &self,
         request: Request<ReserveTicketsRequest>,
     ) -> Result<Response<BookingReply>, Status> {
+        let correlation_id = correlation_id(&request);
         let request = request.into_inner();
         if request.idempotency_key.trim().is_empty() {
             return Err(Status::invalid_argument("idempotency_key is required"));
@@ -73,6 +74,7 @@ impl Booking for BookingService {
             session: parse_id(&request.session_id, "session_id")?,
             quantity: request.quantity,
             idempotency_key: request.idempotency_key,
+            correlation_id,
         };
         let reservation = self
             .store
@@ -96,8 +98,13 @@ impl Booking for BookingService {
         &self,
         request: Request<CancelBookingRequest>,
     ) -> Result<Response<BookingReply>, Status> {
+        let correlation_id = correlation_id(&request);
         let id: BookingId = parse_id(&request.into_inner().booking_id, "booking_id")?;
-        let booking = self.store.cancel(id).await.map_err(status)?;
+        let booking = self
+            .store
+            .cancel(id, self.clock.now(), correlation_id)
+            .await
+            .map_err(status)?;
         self.announce(&booking);
         Ok(Response::new(reply(&booking)))
     }
@@ -172,6 +179,15 @@ pub fn status(error: BookingError) -> Status {
             Status::internal("internal error")
         }
     }
+}
+
+/// The `x-correlation-id` the gateway sent as metadata, if any.
+fn correlation_id<T>(request: &Request<T>) -> Option<String> {
+    request
+        .metadata()
+        .get("x-correlation-id")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
 }
 
 fn parse_id<T: From<uuid::Uuid>>(text: &str, field: &str) -> Result<T, Status> {

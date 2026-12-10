@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 taquilla-domain = { workspace = true, features = ["system-clock"] }
 taquilla-proto.workspace = true
+taquilla-events.workspace = true
 anyhow.workspace = true
 chrono.workspace = true
 sqlx.workspace = true

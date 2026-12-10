@@ -4,6 +4,7 @@
 //! ```text
 //! docker compose up -d postgres
 //! DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-booking
+//! # plus NATS_URL=nats://localhost:4222 to relay the outbox to the bus
 //! cargo run -p taquilla-booking -- --health   # exit code 0 if the service is serving
 //! grpcurl -plaintext localhost:50051 list     # thanks to gRPC reflection
 //! ```
@@ -16,6 +17,7 @@ use sqlx::postgres::PgPoolOptions;
 use taquilla_booking::expiration::expiration_loop;
 use taquilla_booking::{AvailabilityFeed, BookingConfig, BookingService, BookingStore, MIGRATOR};
 use taquilla_domain::clock::SystemClock;
+use taquilla_events::bus::spawn_relay_from_env;
 use taquilla_proto::booking::v1::booking_server::BookingServer;
 use tokio_util::sync::CancellationToken;
 use tonic::transport::Server;
@@ -64,6 +66,9 @@ async fn main() -> anyhow::Result<()> {
     let clock = Arc::new(SystemClock);
     let feed = AvailabilityFeed::default();
     let token = CancellationToken::new();
+    let relay = spawn_relay_from_env(pool.clone(), token.clone())
+        .await
+        .map_err(|error| anyhow::anyhow!("cannot start the outbox relay: {error}"))?;
     let expiration = tokio::spawn(expiration_loop(
         pool.clone(),
         clock.clone(),
@@ -106,6 +111,9 @@ async fn main() -> anyhow::Result<()> {
 
     token.cancel();
     let expired = expiration.await.context("the expiration job panicked")?;
+    if let Some(relay) = relay {
+        relay.await.context("the outbox relay panicked")?;
+    }
     tracing::info!(expired, "booking stopped");
     Ok(())
 }
