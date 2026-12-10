@@ -41,6 +41,51 @@ Este capítulo es la base para leer el código de Taquilla sin tropezar con la s
 | `ArrayList<T>` | `Vec<T>` | [Tuplas, arrays y Vec](#tuplas-arrays-y-vec) |
 | Recolector de basura | *Ownership*, comprobado al compilar | Capítulo 02 |
 
+## De Java a Rust: qué cambia de verdad
+
+Antes de la sintaxis conviene tener el mapa. Un programa Java se compila a *bytecode* y lo ejecuta la JVM, que interpreta, optimiza sobre la marcha (JIT) y recoge la memoria (GC). Un programa Rust se compila directamente a un **binario nativo**: no hay máquina virtual, ni JIT, ni recolector de basura acompañando al programa.
+
+```mermaid
+flowchart LR
+    subgraph Java
+        j1[".java"] -->|javac| j2[".class<br/>bytecode"]
+        j2 -->|"JVM: intérprete, JIT y GC"| j3([ejecución])
+    end
+    subgraph Rust
+        r1[".rs"] -->|"rustc, lanzado por cargo"| r2["binario nativo"]
+        r2 -->|"sistema operativo"| r3([ejecución])
+    end
+```
+
+Como nadie vigila el programa mientras corre, casi todas las comprobaciones se hacen **al compilar**. Esa es la idea que explica el resto del lenguaje: el compilador de Rust es más exigente que `javac` porque hace el trabajo que en Java hacen la JVM y los tests.
+
+| Tema | En Java | En Rust | Capítulo |
+|------|---------|---------|----------|
+| Memoria | El GC libera cuando puede | Cada valor tiene un dueño y se libera al salir de su ámbito | 02 |
+| Valores que pueden faltar | `null` y `NullPointerException` | `Option<T>`; no existe `null` | 00, 03 |
+| Errores | Excepciones | `Result<T, E>`, un valor que se devuelve | 00, 04 |
+| Modelo de tipos | Clases con herencia | `struct` y `enum` con datos, más `trait` | 00, 03, 05 |
+| Mutabilidad | Mutable salvo `final` | Inmutable salvo `mut` | 00 |
+| Hilos | Los errores de sincronización aparecen en ejecución | Compartir sin sincronizar no compila | 08, 12 |
+| Genéricos | Borrado de tipos | Una copia del código por tipo, sin coste en ejecución | 05 |
+
+### Vocabulario mínimo
+
+Estas palabras aparecen desde la primera página. No hace falta memorizarlas: vuelve a esta tabla cuando alguna te frene.
+
+| Término | Qué es | Parecido en Java |
+|---------|--------|------------------|
+| *crate* | La unidad que se compila: una biblioteca o un programa | Un módulo de Maven, un `.jar` |
+| Cargo | La herramienta que compila, prueba y gestiona dependencias | Maven o Gradle |
+| *trait* | Un contrato de métodos que un tipo implementa | `interface` |
+| Macro (`println!`) | Código que genera código al compilar; se reconoce por el `!` | No hay; lo más cercano son los procesadores de anotaciones |
+| Atributo (`#[derive(Debug)]`) | Una instrucción para el compilador sobre lo que viene debajo | Una anotación |
+| Préstamo (`&x`) | Usar un valor sin quedárselo | Pasar una referencia, pero con reglas |
+| Pánico (*panic*) | Fallo irrecuperable que detiene el hilo; indica un error de programación | Una `RuntimeException` que nadie captura |
+| Genérico (`Vec<T>`) | Un tipo o función con un hueco para otro tipo | `List<T>` |
+| *Closure* (`\|x\| x + 1`) | Una función anónima que puede usar variables de su entorno | Una lambda |
+| Expresión | Código que produce un valor; en Rust lo son `if`, `match` y los bloques | `cond ? a : b` |
+
 ## Antes de empezar: instalar y ejecutar
 
 Instala el toolchain con [rustup](https://rustup.rs) y crea un proyecto de prueba:
@@ -164,7 +209,7 @@ Una variable que empieza por `_` no genera el aviso de «variable sin usar», y 
 - Los literales admiten separadores y sufijos: `1_000_000`, `0xff`, `0b1010`, `2_000u32`.
 
 > [!IMPORTANT]
-> **El desbordamiento no pasa en silencio.** En Java, `Integer.MAX_VALUE + 1` da un número negativo sin avisar. En Rust, en modo *debug* (tests incluidos) el desbordamiento es un pánico; en *release* da la vuelta como en Java. Cuando el límite importa, se dice explícitamente qué hacer: `checked_add` devuelve `None` si no cabe ([`add_sold`](../../crates/basics/src/types.rs#L71-L84 "pub const fn add_sold")), `saturating_sub` se queda en el límite ([`seats_left`](../../crates/basics/src/types.rs#L86-L98 "pub const fn seats_left")) y `wrapping_add` da la vuelta a propósito.
+> **El desbordamiento no pasa en silencio.** En Java, `Integer.MAX_VALUE + 1` da un número negativo sin avisar. En Rust, en modo *debug* (tests incluidos) el desbordamiento es un **pánico**, un fallo que detiene el hilo con un mensaje; en *release* da la vuelta como en Java. Cuando el límite importa, se dice explícitamente qué hacer: `checked_add` devuelve `None` si no cabe ([`add_sold`](../../crates/basics/src/types.rs#L71-L84 "pub const fn add_sold")), `saturating_sub` se queda en el límite ([`seats_left`](../../crates/basics/src/types.rs#L86-L98 "pub const fn seats_left")) y `wrapping_add` da la vuelta a propósito.
 
 ```rust,run
 fn main() {
@@ -575,6 +620,39 @@ El `!` indica que es una macro, que genera código al compilar.
 ## Módulos y `use`
 
 Cada fichero es un módulo. [`lib.rs`](../../crates/basics/src/lib.rs#L18 "pub mod control_flow") los declara con `pub mod`, y otro fichero importa lo que necesita con `use`, como [`structs.rs`](../../crates/basics/src/structs.rs#L7 "use crate::enums::SaleError"): `crate::` es la raíz del crate actual y `std::` la biblioteca estándar. Es el `import` de Java, con la diferencia de que los módulos se declaran explícitamente en lugar de deducirse de las carpetas. El capítulo 07 lo explica con detalle.
+
+## Sintaxis que verás antes de que se explique
+
+Los capítulos siguientes usan cuatro piezas antes de dedicarles su propio capítulo. Con reconocerlas basta por ahora.
+
+```rust,run
+fn main() {
+    // <T>: un tipo con un hueco. `Vec<u32>` se lee «un Vec de u32».
+    let prices: Vec<u32> = vec![1_500, 2_000, 4_500];
+    let cheapest: Option<&u32> = prices.iter().min();
+
+    // Turbofish `::<T>`: le dice el tipo a una función genérica
+    // cuando el compilador no puede deducirlo.
+    let quantity = "3".parse::<u32>().unwrap_or(1);
+
+    // Closure: una función anónima. `|price|` es su parámetro.
+    let with_fee: Vec<u32> = prices.iter().map(|price| price + 50).collect();
+
+    // `::` separa los niveles de una ruta: módulo, tipo, función.
+    let longest = std::cmp::max(prices.len(), with_fee.len());
+
+    println!("{cheapest:?} {quantity} {with_fee:?} {longest}");
+}
+```
+
+| Lo que ves | Cómo se lee | Parecido en Java | Capítulo |
+|------------|-------------|------------------|----------|
+| `Vec<u32>`, `Option<&u32>`, `Result<T, E>` | Un tipo genérico con sus parámetros | `List<Integer>`, `Optional<T>` | 05 |
+| `parse::<u32>()`, `collect::<Vec<_>>()` | *Turbofish*: se elige el tipo en la llamada. `_` significa «dedúcelo tú» | `Collections.<String>emptyList()` | 05, 06 |
+| `\|price\| price + 50`, `\|\| valor` | *Closure* con uno o con ningún parámetro | `price -> price + 50`, `() -> valor` | 06 |
+| `std::cmp::max`, `Venue::new`, `TicketKind::Vip` | Una ruta: el `::` hace de `.` entre paquetes, clases y miembros estáticos | `java.lang.Math.max`, `Venue.create` | 07 |
+| `#[derive(Debug)]`, `#[test]`, `#[must_use]` | Un atributo sobre el elemento siguiente | `@Override`, `@Test` | 01, 03 |
+| `fn f(x: impl Into<String>)` | «Cualquier tipo que implemente este trait» | `<T extends CharSequence>` | 05 |
 
 ## Qué queda para los siguientes capítulos
 

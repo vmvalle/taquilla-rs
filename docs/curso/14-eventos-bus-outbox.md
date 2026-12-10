@@ -29,6 +29,94 @@
 
 **NATS JetStream o Kafka.** Taquilla usa NATS JetStream porque es un solo binario, se arranca en un segundo y su cliente (`async-nats`) es Rust puro y asíncrono. Kafka conviene si ya lo operas y necesitas retención larga o reprocesar millones de mensajes; en Rust se usa con `rdkafka`, que envuelve la biblioteca C `librdkafka`. Los patrones de este capítulo (outbox, idempotencia, DLQ) valen igual para los dos, y el *trait* `Publisher` permitiría cambiar de bus sin tocar el *relay*.
 
+## Qué es una arquitectura dirigida por eventos
+
+Hasta ahora los servicios se han hablado con **llamadas**: el `gateway` llama a `booking` y espera la respuesta. Eso acopla a los dos: si `booking` está caído, el `gateway` falla. Y si al reservar hubiera que avisar a pagos, a entradas y a notificaciones, `booking` tendría que conocerlos a todos, llamarlos uno a uno y decidir qué hacer cuando alguno no responde.
+
+La alternativa es que `booking` **anuncie lo que ha pasado** («se han reservado plazas») y no sepa quién lo escucha. Ese anuncio es un **evento**, y viaja por un **bus de mensajes**: un servidor intermedio que recibe los eventos, los guarda y los entrega a quien esté interesado.
+
+```mermaid
+flowchart LR
+    subgraph sync ["Llamadas: el emisor conoce a todos y espera"]
+        direction LR
+        b1["booking"] -->|"1"| p1["payments"]
+        b1 -->|"2"| t1["tickets"]
+        b1 -->|"3"| n1["notifications"]
+    end
+    subgraph async ["Eventos: el emisor publica y sigue"]
+        direction LR
+        b2["booking"] -->|"SeatsReserved"| bus[["Bus de mensajes"]]
+        bus -.-> p2["payments"]
+        bus -.-> n2["otros, hoy o mañana"]
+    end
+```
+
+| | Llamada (REST, gRPC) | Evento |
+|-|----------------------|--------|
+| El emisor dice | «Haz esto» (una orden) | «Ha pasado esto» (un hecho, en pasado) |
+| Espera respuesta | Sí | No |
+| Si el receptor está caído | La llamada falla | El evento espera en el bus |
+| Quién conoce a quién | El emisor al receptor | El receptor al evento |
+| Añadir un interesado | Hay que cambiar el emisor | No se toca el emisor |
+| Precio | Acoplamiento | Consistencia **eventual**: los demás se enteran un poco después, y hay que contar con duplicados y desorden |
+
+### NATS y JetStream
+
+**NATS** es un servidor de mensajería pequeño y rápido: un único binario que se arranca en un segundo. **JetStream** es su módulo de persistencia: guarda los mensajes en disco y recuerda qué ha recibido cada consumidor. Si conoces Kafka o RabbitMQ, los conceptos se corresponden:
+
+| NATS JetStream | Qué es | Kafka | RabbitMQ |
+|----------------|--------|-------|----------|
+| *Subject* (tema) | El nombre con el que se publica un mensaje, con niveles separados por puntos: `taquilla.booking.seats_reserved` | *Topic* | *Routing key* |
+| Comodines `*` y `>` | Suscribirse a varios temas: `*` vale por un nivel y `>` por todos los que sigan | — | Patrones de un *topic exchange* |
+| *Stream* | El almacén persistente de los mensajes de unos temas | El *log* de un *topic* | Una cola duradera |
+| Consumidor (*consumer*) | Un lector con memoria: JetStream guarda por dónde va | *Consumer group* y su *offset* | Una cola con sus *acks* |
+| Consumidor duradero | Un consumidor con nombre, que sobrevive a los reinicios del servicio | *Consumer group* con nombre | Cola duradera |
+| `ack` | «Procesado: no me lo vuelvas a enviar» | Confirmar el *offset* | `basic.ack` |
+| `nak` | «No he podido: reenvíamelo más tarde» | No confirmar | `basic.nack` con *requeue* |
+| `term` | «No lo reenvíes nunca» | — | `basic.reject` sin *requeue* |
+
+```mermaid
+flowchart LR
+    relay["relay de booking"] -->|"publica en<br/>taquilla.booking.seats_reserved"| stream
+    subgraph js ["NATS JetStream"]
+        stream[("Stream TAQUILLA<br/>guarda todo lo publicado<br/>en taquilla.>")]
+        c1["Consumidor duradero «payments»<br/>recuerda por dónde va"]
+        c2["Consumidor duradero «notifications»"]
+        stream --> c1
+        stream --> c2
+    end
+    c1 -->|"entrega"| payments["payments"]
+    payments -. "ack / nak / term" .-> c1
+    c2 -->|"entrega"| notifications["notifications"]
+```
+
+Cada consumidor duradero lleva su propia cuenta de lo que ha confirmado. Si `payments` está caído una hora, al volver recibe lo que se perdió, sin afectar a los demás.
+
+### Garantías de entrega
+
+Entre «publicar» y «procesar» hay una red y dos procesos que pueden morir en cualquier momento. Un bus solo puede prometer una de estas garantías:
+
+| Garantía | Significa | Riesgo | Cuándo vale |
+|----------|-----------|--------|-------------|
+| Como mucho una vez | Se envía y no se reintenta | Se pierden mensajes | Métricas, datos que se renuevan solos |
+| **Al menos una vez** | Se reenvía hasta recibir el `ack` | Llegan **duplicados** | Casi siempre: es la de Taquilla |
+| Exactamente una vez | Ni pérdidas ni duplicados | No existe de extremo a extremo: se aproxima con la anterior más **consumidores idempotentes** | — |
+
+Todo el capítulo sale de esa tabla. Para no perder eventos hace falta el *outbox*. Como el *outbox* y los reintentos producen duplicados, hace falta la idempotencia. Y como algún mensaje no se podrá procesar nunca, hace falta la cola de cartas muertas.
+
+### Vocabulario del capítulo
+
+| Término | Qué es |
+|---------|--------|
+| Evento de dominio | Un hecho del negocio que ya ocurrió, con nombre en pasado: `SeatsReserved` |
+| Productor / consumidor | Quien publica un evento / quien lo recibe y reacciona |
+| *Outbox* (bandeja de salida) | Una tabla donde el evento se guarda en la misma transacción que el cambio que describe |
+| *Relay* (repetidor) | La tarea que lee el *outbox* y publica en el bus |
+| Consumidor idempotente | Uno que da el mismo resultado si recibe el mismo evento dos veces |
+| DLQ (*dead letter queue*, cola de cartas muertas) | Donde se apartan los mensajes que no se han podido procesar, para revisarlos a mano |
+| Mensaje venenoso (*poison message*) | Un mensaje que falla siempre, por muchas veces que se reintente |
+| Consistencia eventual | Los servicios no ven el cambio a la vez, pero acaban coincidiendo |
+
 ## El sobre y el catálogo de eventos
 
 El crate nuevo [`taquilla-events`](../../crates/events/src/lib.rs) empieza por lo que viaja. [`Envelope<T>`](../../crates/events/src/event.rs#L13-L31 "pub struct Envelope") es el sobre, igual para todos los eventos:
@@ -207,6 +295,18 @@ tx.commit().await?;
 Ok(Outcome::Applied)
 ```
 
+```mermaid
+flowchart TD
+    msg(["Llega un evento con id E"]) --> begin["begin"]
+    begin --> ins["insert into processed_events (consumer, E)<br/>on conflict do nothing"]
+    ins --> seen{"¿Se insertó la fila?"}
+    seen -->|"No: ya se procesó"| dup["Duplicado: no se hace nada<br/>ack"]
+    seen -->|"Sí: es nuevo"| handle["handler: aplica el efecto<br/>en la misma transacción"]
+    handle --> ok{"¿Salió bien?"}
+    ok -->|"Sí"| commit["commit<br/>ack"]
+    ok -->|"No"| rollback["rollback: se borra también la marca<br/>nak: se reintentará"]
+```
+
 - **El identificador y el efecto van en la misma transacción.** Si el *handler* falla, se deshace todo, también la marca de «procesado», y la siguiente entrega lo intentará de nuevo.
 - **Se recuerda el `id`, no el estado.** Comprobar `if status == pending` parece suficiente, pero falla cuando los eventos llegan desordenados o cuando dos eventos distintos llevan al mismo estado.
 - **Cada consumidor tiene su registro.** La clave primaria es `(consumer, event_id)`: `tickets` y `notifications` procesan el mismo evento una vez cada uno.
@@ -223,6 +323,18 @@ Ok(Outcome::Applied)
 | `term` | Mensaje ilegible, o demasiados intentos | No lo entrega nunca más |
 
 Antes del `term`, el mensaje se copia al tema `taquilla.dlq.<consumidor>`, la **cola de cartas muertas**, con dos cabeceras: el motivo y el tema original. Ahí espera a que alguien lo revise.
+
+```mermaid
+flowchart TD
+    msg(["Mensaje entregado"]) --> parse{"¿Se puede leer?<br/>JSON válido, tipo conocido"}
+    parse -->|"No"| dlq["Copia a taquilla.dlq.consumidor<br/>term"]
+    parse -->|"Sí"| run{"¿process tuvo éxito?"}
+    run -->|"Sí, o era un duplicado"| ack["ack"]
+    run -->|"No"| tries{"¿Es ya la quinta entrega?"}
+    tries -->|"No"| nak["nak con espera creciente<br/>500 ms, 1 s, 2 s ..."]
+    tries -->|"Sí"| dlq
+    nak -. "JetStream lo vuelve a entregar" .-> msg
+```
 
 El bucle distingue dos clases de fallo con un `enum` privado, [`Failure`](../../crates/events/src/consumer.rs#L299-L305 "enum Failure"): `Unprocessable` (JSON roto o tipo desconocido: reintentar no lo arregla, va directo a la DLQ) y `Retryable`. Para los segundos, la decisión es una función pura, [`RetryPolicy::verdict`](../../crates/events/src/consumer.rs#L127-L155 "pub fn verdict"): espera exponencial desde 500 ms (500 ms, 1 s, 2 s…) con tope de 30 s, y cartas muertas al quinto intento. Al ser pura se prueba sin bus ni base, en su propio ejemplo de documentación.
 

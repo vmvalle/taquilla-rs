@@ -2,6 +2,9 @@
 
 El curso se explica en español y el código está en inglés. Esta tabla relaciona los términos del negocio (los del [caso práctico](../plan/00-caso-practico.md)) con los nombres que verás en el código. Se amplía en cada módulo.
 
+> [!TIP]
+> ¿Buscas qué es una biblioteca o una herramienta (Tokio, Axum, SQLx, NATS...) o en qué capítulo se explica un concepto de Rust? Están en el [Mapa de tecnologías](tecnologias.md). Cada capítulo tiene además su propia tabla de vocabulario.
+
 ## Negocio
 
 | Español (curso) | Código | Nota |

@@ -30,6 +30,81 @@
 
 La diferencia de fondo: Spring descubre los *handlers* por reflexión al arrancar. En Axum todo es código normal que el compilador comprueba. Si un *handler* pide un extractor que no se puede construir, o devuelve algo que no se puede convertir en respuesta, **no compila**.
 
+## Qué es Axum y sobre qué se apoya
+
+En Java, «Spring Boot» incluye de una vez el servidor HTTP (Tomcat), el enrutado (Spring MVC), la serialización (Jackson) y los filtros. En Rust son crates separados que encajan por capas, y **Axum** es solo la de arriba:
+
+```mermaid
+flowchart TB
+    axum["<b>Axum</b> · rutas, extractores y respuestas<br/>lo que escribes tú"]
+    tower["<b>Tower</b> · el trait Service y el middleware<br/>timeout, trazas, identificador de petición (tower-http)"]
+    hyper["<b>Hyper</b> · el protocolo HTTP/1.1 y HTTP/2<br/>convierte bytes en peticiones y respuestas"]
+    tokio["<b>Tokio</b> · runtime asíncrono y red<br/>acepta conexiones TCP y reparte tareas (capítulo 09)"]
+    axum --> tower --> hyper --> tokio
+```
+
+| Crate | Papel | Lo más parecido en Spring |
+|-------|-------|---------------------------|
+| `tokio` | Runtime y *sockets* asíncronos | El *pool* de hilos del servidor |
+| `hyper` | Implementación de HTTP; casi nunca se usa directamente | Tomcat o Netty |
+| `tower` | Una abstracción: «algo que recibe una petición y devuelve una respuesta» | La cadena de filtros |
+| `tower-http` | *Middleware* ya hecho: trazas, *timeout*, compresión, CORS | Filtros de Spring |
+| `axum` | Enrutado y conversión entre HTTP y tus tipos | Spring MVC |
+| `serde` + `serde_json` | JSON (capítulo 06) | Jackson |
+
+Axum es de los mismos autores que Tokio y es una biblioteca, no un *framework* que tome el control: no hay contenedor de dependencias, ni escaneo de clases, ni anotaciones. Tú construyes un valor `Router` y se lo entregas al servidor.
+
+Este es un servicio Axum completo. Todo lo demás del capítulo son variaciones sobre estas líneas:
+
+```rust,ignore
+use axum::{Router, routing::get, extract::Path};
+
+// Un handler: una función async normal.
+async fn greet(Path(name): Path<String>) -> String {
+    format!("Hola, {name}")
+}
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new().route("/hello/{name}", get(greet));         // 1. rutas
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap(); // 2. puerto
+    axum::serve(listener, app).await.unwrap();                          // 3. servir
+}
+```
+
+### El viaje de una petición
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant L as Capas de Tower
+    participant R as Router
+    participant E as Extractores
+    participant H as Handler
+    C->>L: GET /shows/5b0f…
+    L->>R: petición (ya con x-correlation-id)
+    R->>E: la ruta /shows/{id} coincide
+    E->>H: Path(id), State(state)
+    Note over E,H: si un extractor falla,<br/>el handler no se ejecuta
+    H-->>L: Ok(Json(ShowDto)) o Err(ApiError)
+    Note over H,L: IntoResponse lo convierte en<br/>código, cabeceras y cuerpo
+    L-->>C: 200 OK + JSON
+```
+
+Un **extractor** es un tipo que sabe construirse a partir de la petición. Declaras en los parámetros del *handler* lo que necesitas, y Axum lo saca de la petición antes de llamarte:
+
+| Extractor | Qué saca | De dónde | Spring |
+|-----------|----------|----------|--------|
+| `Path<T>` | Los segmentos variables de la ruta | `/shows/{id}` | `@PathVariable` |
+| `Query<T>` | Los parámetros tras `?` | `?city=Madrid&page=2` | `@RequestParam` |
+| `Json<T>` | El cuerpo, deserializado con serde | El cuerpo de la petición | `@RequestBody` |
+| `State<T>` | El estado compartido de la aplicación | Lo que pasaste a `with_state` | Un *bean* inyectado |
+| `HeaderMap` | Las cabeceras | La petición | `@RequestHeader` |
+
+El extractor que lee el cuerpo (`Json`) tiene que ir el último, porque el cuerpo solo se puede leer una vez.
+
+En el otro sentido, **`IntoResponse`** es el trait de «esto se puede convertir en una respuesta HTTP». Lo implementan `String`, `Json<T>`, `StatusCode`, las tuplas como `(StatusCode, Json<T>)` y `Result<T, E>` si `T` y `E` lo implementan. Por eso un *handler* puede devolver `Result<Json<ShowDto>, ApiError>`: Axum llama a `into_response` sobre lo que salga.
+
 ## Rutas y *handlers*
 
 [`router`](../../services/catalog/src/api.rs#L30-L41 "pub fn router") declara las rutas del servicio:
@@ -113,6 +188,17 @@ El cuerpo es siempre `{"error": "..."}`. Las conversiones `From` (desde `JsonRej
 ## DTO y validación en la frontera
 
 El dominio ya es serializable, ¿por qué no devolver `Show` directamente? Porque el JSON de la API es un **contrato** con los clientes y el dominio debe poder cambiar sin romperlo. [`ShowDto`](../../services/catalog/src/dto.rs#L14-L50 "pub struct ShowDto .. impl From<&Show> for ShowDto") muestra un resumen (`session_count`, `first_session`) en lugar de todas las sesiones, que tienen su propia ruta.
+
+Un **DTO** (*data transfer object*) es un `struct` cuya única misión es tener la forma del JSON. La regla es que el dominio nunca toca la red, y la conversión entre los dos mundos ocurre en un sitio:
+
+```mermaid
+flowchart LR
+    json_in["JSON de la petición"] -->|"serde"| dto_in["NewShowDto<br/>forma del JSON, sin reglas"]
+    dto_in -->|"into_show(): valida"| domain["Show<br/>dominio: siempre válido"]
+    domain -->|"From&lt;&Show&gt;"| dto_out["ShowDto<br/>lo que ve el cliente"]
+    dto_out -->|"serde"| json_out["JSON de la respuesta"]
+    dto_in -. "si no cumple una regla" .-> err["ApiError::Invalid<br/>422"]
+```
 
 En la entrada, [`NewShowDto::into_show`](../../services/catalog/src/dto.rs#L189-L234 "pub fn into_show") valida y construye el dominio con identificadores nuevos (`Uuid::new_v4`, con la *feature* `v4` de `uuid` activada solo en este servicio). No es un `TryFrom`, como proponía el plan: comprobar que las sesiones son futuras necesita «ahora», y `TryFrom` no recibe parámetros extra. El título y la ciudad los valida el dominio en `publish` (capítulo 05), sin duplicar la regla.
 

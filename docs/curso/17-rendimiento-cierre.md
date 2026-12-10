@@ -25,6 +25,47 @@
 | `-Xmx`, pausas de GC | Memoria determinista, sin recolector |
 | HikariCP (`aliveBypassWindowMs`) | `PgPoolOptions::test_before_acquire` |
 
+## Cómo se trabaja el rendimiento
+
+Rust tiene fama de rápido, y eso invita a optimizar por intuición. El capítulo defiende lo contrario: **no se optimiza nada que no se haya medido**, y después de cambiarlo se vuelve a medir. El ciclo es siempre el mismo:
+
+```mermaid
+flowchart LR
+    goal["1 · Objetivo<br/>¿qué tiene que mejorar<br/>y cuánto?"] --> measure["2 · Medir<br/>benchmark o prueba de carga"]
+    measure --> profile["3 · Perfilar<br/>¿dónde se va el tiempo?"]
+    profile --> change["4 · Un cambio<br/>solo uno"]
+    change --> again["5 · Medir otra vez<br/>en las mismas condiciones"]
+    again -->|"mejoró de verdad"| keep(["se queda"])
+    again -->|"no se distingue del ruido"| revert(["se deshace"])
+    keep -.-> measure
+```
+
+Hay tres tipos de medida, y cada una responde a una pregunta. Confundirlas es el error más habitual:
+
+| Tipo | Qué mide | Herramienta aquí | Responde a | En Java |
+|------|----------|------------------|------------|---------|
+| *Micro-benchmark* | Una función aislada, millones de veces | `criterion` | ¿Es esta versión de la función más rápida que la otra? | JMH |
+| Perfil (*profile*) | En qué funciones gasta CPU un programa en marcha | `pprof` + `inferno` | ¿Dónde se va el tiempo? | async-profiler, JFR |
+| Prueba de carga | El servicio entero, con peticiones reales por la red | `oha` y un script propio | ¿Cuántas peticiones aguanta y con qué latencia? | Gatling, JMeter, k6 |
+
+### Vocabulario del capítulo
+
+| Término | Qué es |
+|---------|--------|
+| Latencia | Cuánto tarda **una** petición |
+| Rendimiento (*throughput*) | Cuántas peticiones se atienden por segundo |
+| Percentil (p50, p95, p99) | El valor por debajo del cual queda ese porcentaje de las peticiones. El p99 son las más lentas, las que más nota el usuario |
+| Ruido | Variación entre dos medidas idénticas: otros procesos, la frecuencia de la CPU, las cachés |
+| Intervalo de confianza | El rango donde está el valor real con alta probabilidad. Si los de dos versiones se solapan, no hay diferencia demostrada |
+| SIMD | Instrucciones del procesador que operan sobre varios datos a la vez: comparar 16 o 32 bytes de un golpe |
+| Inserción en línea (*inlining*) | Sustituir la llamada a una función por su cuerpo, para ahorrar la llamada y permitir más optimizaciones |
+| LTO (*link-time optimization*) | Optimizar el programa entero al enlazarlo, cruzando los límites entre crates |
+| Perfilador por muestreo | Interrumpe el programa cientos de veces por segundo y anota qué función se estaba ejecutando |
+| *Flamegraph* | Dibujo de esas muestras: cada caja es una función y su anchura, la parte del tiempo que ocupa |
+
+> [!NOTE]
+> **Lo que cambia viniendo de Java.** En la JVM, el rendimiento se decide en ejecución: el JIT necesita calentar, el GC introduce pausas y las opciones `-XX` cambian el resultado sin recompilar. En Rust se decide **al compilar**. No hay calentamiento ni pausas, y las palancas son el perfil de compilación y el propio código. Por eso un *benchmark* de Rust es más estable, y por eso medir siempre con `--release`: el perfil `dev` puede ser diez veces más lento o más.
+
 ## Micro-benchmarks con criterion
 
 Los *benchmarks* de [`crates/domain/benches/domain.rs`](../../crates/domain/benches/domain.rs) miden lo que se ejecuta a menudo y no hace I/O: el *parser* de consultas, la búsqueda en el catálogo y el cálculo de precios. En [`Cargo.toml`](../../crates/domain/Cargo.toml) se declaran con `harness = false`, porque criterion trae su propio `main` (las macros `criterion_group!` y `criterion_main!`) en lugar del arnés de tests de `cargo`.
@@ -86,6 +127,19 @@ inferno-flamegraph < catalog.folded > flamegraph.svg
 ```
 
 La dependencia `pprof` tenía una función `flamegraph` integrada, pero arrastraba una versión antigua de `quick-xml` con dos vulnerabilidades. `cargo deny` (capítulo 16) bloqueó el cambio, y por eso el dibujo lo hace una herramienta de línea de comandos, que no entra en el grafo de dependencias.
+
+Un *flamegraph* en miniatura. Las pilas crecen hacia arriba: cada función está apoyada en la que la llamó.
+
+```text
+            ┌───────────────┐┌──────┐
+            │ decode<Capac.>││ otro │        ← lo más alto es donde se gasta la CPU
+       ┌────┴───────────────┴┴──────┴──┐┌─────────┐
+       │ with_sessions                 ││ to_json │
+┌──────┴───────────────────────────────┴┴─────────┴───┐
+│ list_shows (handler)                                │   ← más abajo, quien llama
+└─────────────────────────────────────────────────────┘
+  anchura = porcentaje de muestras, NO orden en el tiempo
+```
 
 **Cómo se lee.** El eje horizontal no es el tiempo: es la proporción de muestras. Cada caja es una función; encima, las que llama. Lo que importa es la **anchura**. En [el *flamegraph* del listado](../rendimiento/flamegraph-catalog.svg), la caja propia más ancha es `decode<Capacity>`: el 19 % de las muestras decodifica el JSON de la columna `layout` de cada sesión... que el listado no usa, porque `ShowDto` solo necesita cuántas sesiones hay y la primera fecha.
 
