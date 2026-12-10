@@ -121,7 +121,7 @@ flowchart TB
     reserve --> sql["consultas SQL<br/>dentro del mismo span"]
 ```
 
-En Java, el MDC guarda el contexto en un `ThreadLocal`. Con código asíncrono eso falla: una tarea de Tokio puede empezar en un hilo, esperar en un `.await` y continuar en otro. En `tracing`, el *span* se ata al **futuro**, no al hilo: `.instrument(span)` lo envuelve para que el *span* entre cada vez que el futuro se sondea y salga cada vez que se suspende. Es lo que hace el consumidor de eventos en [`consumer::run`](../../crates/events/src/consumer.rs#L204-L210 "let span = tracing::info_span!("): un *span* `event` con `consumer`, `subject`, `event_id` y `correlation_id` por cada mensaje, y todo lo que ocurre al procesarlo, en cualquier crate y en cualquier hilo, sale con esos campos.
+En Java, el MDC guarda el contexto en un `ThreadLocal`. Con código asíncrono eso falla: una tarea de Tokio puede empezar en un hilo, esperar en un `.await` y continuar en otro. En `tracing`, el *span* se ata al **futuro**, no al hilo: `.instrument(span)` lo envuelve para que el *span* entre cada vez que el futuro se sondea y salga cada vez que se suspende. Es lo que hace el consumidor de eventos en [`consumer::run`](../../crates/events/src/consumer.rs#L237-L243 "let span = tracing::info_span!("): un *span* `event` con `consumer`, `subject`, `event_id` y `correlation_id` por cada mensaje, y todo lo que ocurre al procesarlo, en cualquier crate y en cualquier hilo, sale con esos campos.
 
 La otra forma es el atributo [`#[tracing::instrument]`](../../services/booking/src/store.rs#L211-L223 "#[tracing::instrument("), que crea el *span* al entrar en la función. `skip` evita registrar argumentos grandes o sensibles, y un campo declarado vacío (`booking_id`) se rellena después con `Span::current().record(...)`, cuando se conoce.
 
@@ -171,8 +171,8 @@ El crate `metrics` es una *facade*, como SLF4J: el código llama a `metrics::cou
 | `http_request_duration_seconds{method,route}` | histograma | `track` | ¿Cuánto tarda cada ruta (p95)? |
 | `taquilla_reserve_duration_seconds` | histograma | [`reserve_tickets`](../../services/booking/src/grpc.rs#L79 "let started = std::time::Instant::now();") | ¿Cuánto tarda reservar? |
 | `taquilla_bookings_total{outcome}` | contador | [`outcome`](../../services/booking/src/grpc.rs#L187-L200 "const fn outcome") | ¿Qué porcentaje falla por aforo (`sold_out`)? |
-| `taquilla_events_total{consumer,outcome}` | contador | [consumidores](../../crates/events/src/consumer.rs#L285-L290 "taquilla_events_total{consumer, outcome}") | ¿Cuántos eventos se aplican, duplican, reintentan o van a la DLQ? |
-| `taquilla_outbox_pending` | *gauge* | [`relay`](../../crates/events/src/outbox.rs#L198-L199 "taquilla_outbox_pending") | ¿Está atascado el *relay*? |
+| `taquilla_events_total{consumer,outcome}` | contador | [consumidores](../../crates/events/src/consumer.rs#L315-L320 "taquilla_events_total{consumer, outcome}") | ¿Cuántos eventos se aplican, duplican, reintentan o van a la DLQ? |
+| `taquilla_outbox_pending` | *gauge* | [`relay`](../../crates/events/src/outbox.rs#L201-L202 "taquilla_outbox_pending") | ¿Está atascado el *relay*? |
 | `taquilla_door_scans_total{result}` | contador | [`validate`](../../services/tickets/src/api.rs#L142 "taquilla_door_scans_total") | ¿Cuántas entradas falsas o repetidas llegan a la puerta? |
 
 Las dos preguntas del plan se responden con PromQL:

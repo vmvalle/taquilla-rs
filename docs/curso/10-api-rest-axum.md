@@ -187,7 +187,7 @@ El cuerpo es siempre `{"error": "..."}`. Las conversiones `From` (desde `JsonRej
 
 ## DTO y validación en la frontera
 
-El dominio ya es serializable, ¿por qué no devolver `Show` directamente? Porque el JSON de la API es un **contrato** con los clientes y el dominio debe poder cambiar sin romperlo. [`ShowDto`](../../services/catalog/src/dto.rs#L14-L50 "pub struct ShowDto .. impl From<&Show> for ShowDto") muestra un resumen (`session_count`, `first_session`) en lugar de todas las sesiones, que tienen su propia ruta.
+El dominio ya es serializable, ¿por qué no devolver `Show` directamente? Porque el JSON de la API es un **contrato** con los clientes y el dominio debe poder cambiar sin romperlo. [`ShowDto`](../../services/catalog/src/dto.rs#L16-L52 "pub struct ShowDto .. impl From<&Show> for ShowDto") muestra un resumen (`session_count`, `first_session`) en lugar de todas las sesiones, que tienen su propia ruta.
 
 Un **DTO** (*data transfer object*) es un `struct` cuya única misión es tener la forma del JSON. La regla es que el dominio nunca toca la red, y la conversión entre los dos mundos ocurre en un sitio:
 
@@ -200,7 +200,7 @@ flowchart LR
     dto_in -. "si no cumple una regla" .-> err["ApiError::Invalid<br/>422"]
 ```
 
-En la entrada, [`NewShowDto::into_show`](../../services/catalog/src/dto.rs#L189-L234 "pub fn into_show") valida y construye el dominio con identificadores nuevos (`Uuid::new_v4`, con la *feature* `v4` de `uuid` activada solo en este servicio). No es un `TryFrom`, como proponía el plan: comprobar que las sesiones son futuras necesita «ahora», y `TryFrom` no recibe parámetros extra. El título y la ciudad los valida el dominio en `publish` (capítulo 05), sin duplicar la regla.
+En la entrada, [`NewShowDto::into_show`](../../services/catalog/src/dto.rs#L208-L253 "pub fn into_show") valida y construye el dominio con identificadores nuevos (`Uuid::new_v4`, con la *feature* `v4` de `uuid` activada solo en este servicio). No es un `TryFrom`, como proponía el plan: comprobar que las sesiones son futuras necesita «ahora», y `TryFrom` no recibe parámetros extra. El título y la ciudad los valida el dominio en `publish` (capítulo 05), sin duplicar la regla.
 
 Fíjate en el `collect` de `into_show`:
 
@@ -211,7 +211,7 @@ Fíjate en el `collect` de `into_show`:
 
 Un iterador de `Result` se puede recoger en un `Result<Vec<_>, _>`: o todos son `Ok` y obtienes el vector, o se detiene en el primer `Err`.
 
-La búsqueda reutiliza el parser del capítulo 08: [`SearchParams::filter`](../../services/catalog/src/dto.rs#L111-L128 "pub fn filter") interpreta `q` con la sintaxis `noche city:Madrid` y después aplica `kind` y `city` si vienen como parámetros propios.
+La búsqueda reutiliza el parser del capítulo 08: [`SearchParams::filter`](../../services/catalog/src/dto.rs#L130-L147 "pub fn filter") interpreta `q` con la sintaxis `noche city:Madrid` y después aplica `kind` y `city` si vienen como parámetros propios.
 
 ## Capas de Tower
 

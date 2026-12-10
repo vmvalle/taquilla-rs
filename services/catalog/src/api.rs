@@ -90,7 +90,7 @@ async fn list_shows<R: CatalogRepository>(
 
     let found = state.repo.search(&filter, number, size).await?;
     Ok(Json(Page {
-        items: found.shows.iter().map(ShowDto::from).collect(),
+        items: found.shows.into_iter().map(ShowDto::from).collect(),
         page: number,
         size,
         total: found.total,

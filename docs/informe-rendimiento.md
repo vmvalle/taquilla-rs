@@ -114,10 +114,34 @@ Mismo PostgreSQL, mismos datos, mismas consultas, *pool* de 10, 64 conexiones, t
 - La versión Java solo implementa la lectura; no hay publicación, *outbox* ni validación de dominio, así que no compara el coste de desarrollo del servicio completo.
 - Ni la red ni el disco: todo es local y los datos caben en memoria.
 
-## 6. Conclusiones
+## 6. Revisión posterior
+
+Una revisión de todo el código Rust repitió las medidas en otra máquina (4 vCPU, misma base `bench`, `oha` con 64 conexiones durante 20 s tras 8 s de calentamiento) y aplicó tres cambios. «Antes» es `develop` justo antes del cambio (código de la 1.3.0) compilado y medido en esa misma máquina; no se compara con las cifras de las secciones anteriores.
+
+| Medida | Antes | Después |
+|--------|-------|---------|
+| Listado `/shows?city=madrid`: peticiones/s (2 ejecuciones) | 2.266-2.375 | 4.139-4.336 |
+| Listado: p50 / p99 | 26 ms / 38-45 ms | 14-15 ms / 22 ms |
+| Listado: CPU del servicio por petición | 0,36 ms | 0,18 ms |
+| Saga: 200 reservas hasta 200 filas en `charges` | 47,4 s | 6,5 s |
+| Apertura de venta, 3.000 reservas aceptadas: peticiones/s (2 ejecuciones) | 832-852 | 701-850 |
+| Serializar un evento para el *outbox* | 1,2 µs | 0,6 µs |
+
+1. **Consulta de resumen del listado.** `search` devuelve `ShowSummary` con `count(*)` y `min(starts_at)` por espectáculo: dos consultas por petición en lugar de tres y sin la columna `layout`. Es el punto caliente de la sección 3. El [*flamegraph*](rendimiento/flamegraph-catalog.svg) guardado es el de antes del cambio.
+2. **Consumidor concurrente en `payments`.** El consumidor atendía un mensaje cada vez y cada cobro espera a la pasarela simulada (50-400 ms): unos 4 cobros por segundo. Con `PAYMENTS_CONCURRENCY=8`, unos 30. «Antes» se midió dos veces, con la máquina ocupada y en reposo (47,4 y 47,5 s): el límite era la espera, no la CPU.
+3. **JSON del *outbox* sin `serde_json::Value`.** Medido en un bucle de un millón de eventos. No cambia ninguna medida de punta a punta: la apertura de venta queda igual dentro del ruido (la segunda ejecución de «después» fue la más lenta de las cuatro).
+
+**Revisado y sin cambios**, porque no se pudo medir una mejora o porque el coste en claridad no la justifica:
+
+- **Idas y vueltas de una reserva.** Son seis (clave de idempotencia, `BEGIN`, tomar plazas, insertar la reserva, *outbox*, `COMMIT`). Se podrían juntar dos en una sentencia con CTE, a costa de mezclar las tres estrategias del capítulo 12 con el *outbox*. El límite de la apertura de venta es el bloqueo de la fila de la sesión, no esas idas y vueltas.
+- **El relay publica de uno en uno** y espera la confirmación de JetStream antes del siguiente. Enviar el lote y esperar después sería más rápido, pero un fallo a mitad dejaría eventos posteriores publicados antes que uno anterior, y el relay promete lo contrario.
+- **Etiquetas de métricas.** `prometheus::track` crea varios `String` pequeños por petición (método, ruta y estado). No se midió por separado: son nanosegundos frente a los milisegundos de cada consulta.
+- **Perfil `release`.** Ya usa LTO `fat`, una unidad de compilación y `panic = "abort"`. Quedarían PGO o un asignador como `mimalloc`; no se probaron porque en todas las medidas el límite fue la base o una espera.
+
+## 7. Conclusiones
 
 1. **Medir antes de optimizar.** La mejora más grande (+17 %) salió de leer el código de una dependencia tras ver el *flamegraph*, no de microoptimizar.
-2. **El lenguaje no arregla el diseño de las consultas.** Casi el 20 % de la CPU del listado decodifica datos que se tiran, y la base usa el doble de CPU que el servicio.
+2. **El lenguaje no arregla el diseño de las consultas.** Casi el 20 % de la CPU del listado decodificaba datos que se tiraban, y la base usaba el doble de CPU que el servicio. Arreglar la consulta (sección 6) dio un 80 % más de rendimiento; ninguna optimización de código Rust se acercó a eso.
 3. **Donde Rust gana sin discusión** es en recursos: memoria, arranque, tamaño de imagen y estabilidad de la latencia (sin JIT que calentar ni recolector). Para un servicio que escala con la demanda o que corre en muchas réplicas, eso es dinero.
 4. **Donde Java sigue siendo razonable:** un servicio CRUD limitado por la base y con un equipo que ya domina Spring. La diferencia de rendimiento no justifica por sí sola una reescritura.
 

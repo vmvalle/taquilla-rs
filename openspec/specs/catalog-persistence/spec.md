@@ -33,11 +33,11 @@ El esquema SHALL definirse con migraciones SQL numeradas en `migrations/` que el
 - **THEN** el error es `PublishError::EmptyTitle`
 
 ### Requirement: Búsqueda equivalente a la memoria
-`PgRepository::search` SHALL devolver, para cualquier filtro y página, los mismos espectáculos, en el mismo orden y con el mismo total que `MemoryRepository`.
+`PgRepository::search` SHALL devolver, para cualquier filtro y página, los mismos resúmenes de espectáculo (sus campos, el número de sesiones y el inicio de la primera), en el mismo orden y con el mismo total que `MemoryRepository`, y MUST NOT leer el aforo de las sesiones para ello.
 
 #### Scenario: Ciudad sin distinguir mayúsculas
 - **WHEN** se busca la ciudad `" MADRID "` sobre la semilla
-- **THEN** hay 5 resultados, todos en Madrid y con sus sesiones
+- **THEN** hay 5 resultados, todos en Madrid y con al menos una sesión
 
 #### Scenario: Paridad
 - **WHEN** se comparan ambos repositorios con varios filtros y páginas, incluida una fuera de rango

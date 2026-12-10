@@ -149,6 +149,23 @@ El *flamegraph* también mostraba tiempo en devolver conexiones al *pool*. Leyen
 
 Una línea, en [`connect_postgres`](../../crates/service/src/lib.rs#L40-L58 "pub async fn connect_postgres") y en los otros dos sitios donde se abre un *pool*: `.test_before_acquire(false)`. Resultado: de 1.448 a 1.697 peticiones por segundo (+17 %) y el p99 de 58 a 50 ms. La mayor mejora del módulo, y no es código nuestro.
 
+### Dos arreglos después de medir
+
+Una revisión posterior del código volvió a medir, en una máquina de 4 vCPU con la base `bench`, y cambió dos cosas. Las dos cifras de cada fila son de la misma máquina y la misma sesión.
+
+| Qué | Antes | Después |
+|-----|-------|---------|
+| Listado (`/shows?city=madrid`, 64 conexiones): peticiones/s | 2.360 | 4.240 |
+| Listado: p99 | 38 ms | 22 ms |
+| Listado: CPU del servicio por petición | 0,36 ms | 0,18 ms |
+| Saga: 200 reservas hasta tener 200 cobros | 47 s | 6,5 s |
+| Apertura de venta (3.000 reservas aceptadas): peticiones/s | 830-850 | 700-850 (sin cambio) |
+
+- **El listado ya no lee lo que no usa.** [`search`](../../services/catalog/src/repository/postgres.rs#L85-L147 "async fn search") devuelve un [`ShowSummary`](../../services/catalog/src/repository.rs#L21-L45 "pub struct ShowSummary") calculado por la base (`count(*)` y `min(starts_at)` por espectáculo) en lugar de espectáculos completos: una consulta menos, ningún JSON de aforo que decodificar y ningún texto copiado al construir la respuesta, porque el resumen se **mueve** dentro del DTO ([`From<ShowSummary>`](../../services/catalog/src/dto.rs#L54-L69 "impl From<ShowSummary> for ShowDto")). Era la caja ancha del *flamegraph*.
+- **`payments` cobraba de uno en uno.** Cada cobro espera a la pasarela entre 50 y 400 ms, y el consumidor no tomaba el siguiente mensaje hasta terminar: unos 4 cobros por segundo, hiciera lo que hiciera la CPU. Ningún *flamegraph* lo enseña, porque esperar no gasta CPU; se ve midiendo el tiempo de punta a punta. Ahora atiende ocho a la vez ([`Handler::concurrency`](../../crates/events/src/consumer.rs#L31-L41 "fn concurrency(&self) -> usize"), capítulos 14 y 15).
+
+Un tercer cambio **no se nota** en ninguna medida de punta a punta, y conviene decirlo: el *outbox* serializa el evento directamente a los bytes que van a PostgreSQL ([`enqueue`](../../crates/events/src/outbox.rs#L22-L55 "pub async fn enqueue")) en lugar de construir antes un `serde_json::Value`. Ahorra alrededor de medio microsegundo por evento al escribir y uno al publicar, frente a milisegundos de base de datos. Se queda porque el código es igual de corto, no porque acelere nada.
+
 ## Prueba de carga: aceptadas = aforo
 
 La velocidad no sirve de nada si se venden más entradas que plazas. [`bench/load/opening.sh`](../../bench/load/opening.sh) arranca `booking` y `gateway` contra una base de prueba, y [`opening.py`](../../bench/load/opening.py) lanza compradores concurrentes contra la misma sesión, cada uno con su clave de idempotencia (por eso no sirve `oha`, que repite las mismas cabeceras). Al final compara la respuesta HTTP con lo que dice la base:
@@ -176,12 +193,15 @@ Exactamente el aforo con las tres estrategias del capítulo 12, también con 3.0
 | CPU del servicio por petición (listado) | 0,49 ms | 0,65 ms |
 | Imagen | 56 MB | ~480 MB |
 
+La tabla es anterior a la consulta de resumen del listado. Con ella el listado en Rust sirve un 80 % más en la misma máquina, pero la versión Java no se ha vuelto a medir con la consulta equivalente, así que esas dos filas ya no comparan lo mismo.
+
 La lectura honesta: en peticiones por segundo del listado **gana Java**, porque el límite lo pone PostgreSQL (1,5 núcleos en todas las pruebas) y Java ocupa menos tiempo cada conexión. Rust gana en todo lo que depende del proceso: memoria, arranque, imagen, CPU por petición y, sobre todo, la cola de latencias, sin JIT ni recolector. Antes de decir «Rust es X veces más rápido», mira quién está usando la CPU.
 
 ## Así evolucionó
 
 - `Catalog::search` usa `memmem::Finder` en lugar de `str::contains`.
 - Los tres *pools* de PostgreSQL (`catalog`, `booking` y `taquilla-service`) desactivan `test_before_acquire`.
+- Después, tras otra ronda de medidas: el listado devuelve resúmenes calculados por la base, `payments` cobra varias reservas a la vez y el *outbox* serializa sin `serde_json::Value`.
 - El workspace gana el perfil `profiling` y las dependencias de desarrollo `criterion` y `pprof`.
 
 ## Pruébalo tú
@@ -196,7 +216,7 @@ Experimentos:
 
 1. Quita el `black_box` de `query/parse`. ¿Qué tiempo da? ¿Te lo crees?
 2. Cambia `Finder` por `contains` y compara con `--baseline`. Repite tres veces. ¿Cuánto varía una búsqueda que no cambiaste?
-3. Escribe la consulta de resumen del listado (`count(*)`, `min(starts_at)` agrupados por `show_id`) y mide con `oha` antes y después. ¿Cambia la CPU de PostgreSQL?
+3. Arranca todo con `docker compose up -d --build`, haz 200 reservas con `opening.py` y cuenta cuánto tarda `select count(*) from charges` en llegar a 200. Repite con `PAYMENTS_CONCURRENCY=1`. ¿Qué pasa si lo subes a 20 con un *pool* de 10 conexiones?
 4. Vuelve a poner `test_before_acquire(true)` y lanza `opening.sh`. ¿Cambia el p99?
 5. Lanza la versión Java sin calentamiento (`oha` justo al arrancar). ¿Cuánto tarda en alcanzar su ritmo?
 
@@ -261,7 +281,7 @@ Experimentos:
 | WebAssembly | Rust en navegadores y en entornos *edge* |
 | Contribuir | Elige una dependencia de Taquilla (Axum, SQLx, Tonic...) y arregla una incidencia para principiantes |
 
-Y para Taquilla: la consulta de resumen del listado, fechas con `jiff`, propagar `traceparent` y una prueba de carga nocturna en el CI. Están en la [retrospectiva](../retrospectiva.md#qué-haría-distinto).
+Y para Taquilla: fechas con `jiff`, propagar `traceparent` y una prueba de carga nocturna en el CI. Están en la [retrospectiva](../retrospectiva.md#qué-haría-distinto).
 
 ## Para profundizar
 

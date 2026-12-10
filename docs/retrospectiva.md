@@ -17,7 +17,7 @@ Cierre del curso (módulo 17). La primera parte la escribe quien construyó Taqu
 
 ## Qué haría distinto
 
-- **Separar antes la lectura del catálogo.** El listado decodifica el JSON de cada sesión para contar sesiones y tomar la primera fecha. Una consulta de resumen (`count(*)`, `min(starts_at)` por espectáculo) ahorraría casi un 20 % de CPU y tráfico con la base.
+- **Separar antes la lectura del catálogo.** El listado decodifica el JSON de cada sesión para contar sesiones y tomar la primera fecha. Una consulta de resumen (`count(*)`, `min(starts_at)` por espectáculo) lo evita. Se hizo en una revisión posterior y dio bastante más de lo estimado: un 80 % más de peticiones por segundo, porque además de la CPU ahorra una consulta por petición.
 - **Fechas con `jiff` desde el principio.** `chrono` está sin mantenimiento (RUSTSEC-2026-0543) y cambiarlo ahora toca el dominio, las consultas y los DTO.
 - **Propagar `traceparent`.** El `correlation_id` basta para buscar en logs y en Jaeger, pero el contexto estándar de OpenTelemetry uniría las trazas de los servicios en un solo árbol.
 - **Pruebas de carga en el CI.** El escenario «aceptadas = aforo» corre a mano; un job nocturno lo convertiría en una garantía.

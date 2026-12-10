@@ -36,7 +36,8 @@ pub async fn stock(
     let mut prices = Vec::with_capacity(sessions.len());
     for session in sessions {
         ids.push(*session.session_id.as_uuid());
-        kinds.push(session.kind.as_str().to_owned());
+        // `as_str` returns a `&'static str`: nothing to copy.
+        kinds.push(session.kind.as_str());
         capacities.push(
             i32::try_from(session.capacity)
                 .map_err(|_| BookingError::Storage("capacity out of range".into()))?,
@@ -48,7 +49,7 @@ pub async fn stock(
          select * from unnest($1::uuid[], $2::text[], $3::int4[], $4::int8[])
          on conflict (session_id) do nothing",
         &ids,
-        &kinds,
+        &kinds as &[&str],
         &capacities,
         &prices,
     )

@@ -11,6 +11,8 @@ use taquilla_domain::{Money, SessionId, ShowId};
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::repository::ShowSummary;
+
 /// A show as the API returns it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShowDto {
@@ -45,6 +47,23 @@ impl From<&Show> for ShowDto {
             description: show.description.clone(),
             session_count: show.sessions.len(),
             first_session: show.sessions.iter().map(|s| s.starts_at).min(),
+        }
+    }
+}
+
+impl From<ShowSummary> for ShowDto {
+    /// By value: the strings of the summary **move** into the DTO, so a
+    /// page of results is answered without copying any text.
+    fn from(show: ShowSummary) -> Self {
+        Self {
+            id: show.id,
+            title: show.title,
+            kind: show.kind,
+            city: show.city,
+            venue: show.venue,
+            description: show.description,
+            session_count: show.session_count,
+            first_session: show.first_session,
         }
     }
 }
