@@ -10,7 +10,7 @@ use std::str::FromStr;
 use thiserror::Error;
 
 use crate::booking::InvalidTransition;
-use crate::ids::SessionId;
+use crate::ids::{BookingId, SessionId};
 use crate::show::ShowKind;
 
 /// Maximum number of tickets in a single booking.
@@ -25,6 +25,10 @@ pub enum BookingError {
     /// No session has that id.
     #[error("session {0} does not exist")]
     SessionNotFound(SessionId),
+
+    /// No booking has that id.
+    #[error("booking {0} does not exist")]
+    BookingNotFound(BookingId),
 
     /// Fewer places left than requested.
     #[error("not enough capacity: requested {requested}, available {available}")]

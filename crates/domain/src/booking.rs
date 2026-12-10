@@ -141,6 +141,23 @@ impl BookingStatus {
         )
     }
 
+    /// Checks that the life cycle allows going from `self` to `next`,
+    /// without changing anything. For code that keeps the state somewhere
+    /// else, like the booking service, which keeps it in PostgreSQL.
+    ///
+    /// # Errors
+    /// [`InvalidTransition`] if the table below does not allow it.
+    pub const fn check_transition(&self, next: &Self) -> Result<(), InvalidTransition> {
+        if self.can_become(next) {
+            Ok(())
+        } else {
+            Err(InvalidTransition {
+                from: self.name(),
+                to: next.name(),
+            })
+        }
+    }
+
     /// The transition table of the domain, in one place.
     ///
     /// | From      | To                          |
@@ -241,15 +258,9 @@ impl Booking {
     }
 
     fn transition(&mut self, next: BookingStatus) -> Result<(), InvalidTransition> {
-        if self.status.can_become(&next) {
-            self.status = next; // the old state is dropped here
-            Ok(())
-        } else {
-            Err(InvalidTransition {
-                from: self.status.name(),
-                to: next.name(),
-            })
-        }
+        self.status.check_transition(&next)?;
+        self.status = next; // the old state is dropped here
+        Ok(())
     }
 }
 

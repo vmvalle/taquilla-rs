@@ -139,7 +139,7 @@ El compilador genera **una copia de la función por cada tipo** con el que se ll
 pub type Policies = HashMap<ShowKind, Box<dyn PricingPolicy + Send + Sync>>;
 ```
 
-`Box<dyn PricingPolicy>` es un puntero «gordo»: dirección del valor más dirección de su *vtable*. Permite guardar políticas de tipos distintos en el mismo mapa y elegir en ejecución según el tipo de espectáculo. [`calculate_total`](../../crates/domain/src/pricing.rs#L130-L149 "pub fn calculate_total") lo hace y detecta tres errores: tipo sin política, cantidad inválida y desbordamiento (las variantes nuevas [`NoPricingPolicy`](../../crates/domain/src/error.rs#L51-L53 "NoPricingPolicy(ShowKind)") y [`AmountOverflow`](../../crates/domain/src/error.rs#L55-L57 "AmountOverflow,") de `BookingError`).
+`Box<dyn PricingPolicy>` es un puntero «gordo»: dirección del valor más dirección de su *vtable*. Permite guardar políticas de tipos distintos en el mismo mapa y elegir en ejecución según el tipo de espectáculo. [`calculate_total`](../../crates/domain/src/pricing.rs#L130-L149 "pub fn calculate_total") lo hace y detecta tres errores: tipo sin política, cantidad inválida y desbordamiento (las variantes nuevas [`NoPricingPolicy`](../../crates/domain/src/error.rs#L55-L57 "NoPricingPolicy(ShowKind)") y [`AmountOverflow`](../../crates/domain/src/error.rs#L59-L61 "AmountOverflow,") de `BookingError`).
 
 ```compare
 --- java

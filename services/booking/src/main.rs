@@ -1,9 +1,11 @@
-//! Booking service. Until the gRPC API of chapter 13 it only runs the
-//! expiration job against PostgreSQL.
+//! Booking service: gRPC on `BOOKING_ADDR` (default `0.0.0.0:50051`), plus
+//! the expiration job.
 //!
 //! ```text
 //! docker compose up -d postgres
 //! DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-booking
+//! cargo run -p taquilla-booking -- --health   # exit code 0 if the service is serving
+//! grpcurl -plaintext localhost:50051 list     # thanks to gRPC reflection
 //! ```
 
 use std::sync::Arc;
@@ -11,22 +13,42 @@ use std::time::Duration;
 
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
-use taquilla_booking::MIGRATOR;
 use taquilla_booking::expiration::expiration_loop;
+use taquilla_booking::{AvailabilityFeed, BookingConfig, BookingService, BookingStore, MIGRATOR};
 use taquilla_domain::clock::SystemClock;
+use taquilla_proto::booking::v1::booking_server::BookingServer;
 use tokio_util::sync::CancellationToken;
+use tonic::transport::Server;
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
+use tracing::Level;
 use tracing_subscriber::EnvFilter;
+
+/// Name under which the health service reports this service.
+const SERVICE_NAME: &str = "taquilla.booking.v1.Booking";
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    if std::env::args().any(|arg| arg == "--version") {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|arg| arg == "--version") {
         println!("{}", taquilla_domain::version());
         return Ok(());
     }
+    let addr = std::env::var("BOOKING_ADDR").unwrap_or_else(|_| "0.0.0.0:50051".into());
+    if args.iter().any(|arg| arg == "--health") {
+        return health_check(&addr).await;
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
+    let config = BookingConfig {
+        strategy: match std::env::var("BOOKING_STRATEGY") {
+            Ok(name) => name.parse()?,
+            Err(_) => taquilla_booking::Strategy::default(),
+        },
+        ..BookingConfig::default()
+    };
     let url = std::env::var("DATABASE_URL").context("DATABASE_URL is required")?;
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -39,20 +61,100 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("cannot apply the migrations")?;
 
+    let clock = Arc::new(SystemClock);
+    let feed = AvailabilityFeed::default();
     let token = CancellationToken::new();
-    let job = tokio::spawn(expiration_loop(
-        pool,
-        Arc::new(SystemClock),
+    let expiration = tokio::spawn(expiration_loop(
+        pool.clone(),
+        clock.clone(),
         Duration::from_secs(5),
+        feed.clone(),
         token.clone(),
     ));
-    tracing::info!("booking service running; Ctrl+C to stop");
 
-    tokio::signal::ctrl_c()
+    // Standard gRPC health checking (`grpc.health.v1`), which load
+    // balancers and `grpc_health_probe` understand.
+    let (health, health_service) = tonic_health::server::health_reporter();
+    health.set_serving::<BookingServer<BookingService>>().await;
+    let reflection = tonic_reflection::server::Builder::configure()
+        .register_encoded_file_descriptor_set(taquilla_proto::FILE_DESCRIPTOR_SET)
+        .build_v1()?;
+
+    let service = BookingService::new(BookingStore::new(pool, config), feed, clock);
+    let addr = addr
+        .parse()
+        .with_context(|| format!("invalid BOOKING_ADDR {addr}"))?;
+    tracing::info!(%addr, strategy = %config.strategy, "booking listening");
+
+    Server::builder()
+        // gRPC metadata travels as HTTP/2 headers, so the same span as in
+        // the REST services can show the gateway's correlation id.
+        .layer(TraceLayer::new_for_grpc().on_response(DefaultOnResponse::new().level(Level::INFO)).make_span_with(|request: &tonic::codegen::http::Request<_>| {
+            let correlation_id = request
+                .headers()
+                .get("x-correlation-id")
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("-");
+            tracing::info_span!("grpc", path = %request.uri().path(), correlation_id = %correlation_id)
+        }))
+        .add_service(health_service)
+        .add_service(reflection)
+        .add_service(BookingServer::new(service))
+        .serve_with_shutdown(addr, shutdown_signal())
         .await
-        .context("cannot listen for Ctrl+C")?;
+        .context("gRPC server error")?;
+
     token.cancel();
-    let expired = job.await.context("the expiration job panicked")?;
-    tracing::info!(expired, "booking service stopped");
+    let expired = expiration.await.context("the expiration job panicked")?;
+    tracing::info!(expired, "booking stopped");
     Ok(())
+}
+
+/// Asks the running service for its health, like a container health check.
+async fn health_check(addr: &str) -> anyhow::Result<()> {
+    use tonic_health::pb::HealthCheckRequest;
+    use tonic_health::pb::health_check_response::ServingStatus;
+    use tonic_health::pb::health_client::HealthClient;
+
+    let port = addr.rsplit(':').next().unwrap_or("50051");
+    let channel = tonic::transport::Channel::from_shared(format!("http://127.0.0.1:{port}"))?
+        .connect()
+        .await?;
+    let mut client = HealthClient::new(channel);
+    let response = client
+        .check(HealthCheckRequest {
+            service: SERVICE_NAME.into(),
+        })
+        .await?;
+    anyhow::ensure!(
+        response.into_inner().status() == ServingStatus::Serving,
+        "{SERVICE_NAME} is not serving"
+    );
+    println!("SERVING");
+    Ok(())
+}
+
+/// Ctrl+C, or SIGTERM (what Docker sends to stop a container).
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
+    }
+    tracing::info!("shutdown signal received");
 }

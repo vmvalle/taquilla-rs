@@ -118,7 +118,7 @@ pub fn total_cents(lines: &[BookingLine]) -> u64 {
 ```
 
 - No copia las líneas: solo las lee a través del préstamo.
-- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L283-L287 "fn total_of_a_sub_slice").
+- Acepta un `&Vec<BookingLine>` (se convierte solo en `&[BookingLine]`), un array o un subrango como `&lines[1..]` sin cambiar la firma. Lo comprueba el test [`total_of_a_sub_slice`](../../crates/domain/src/booking.rs#L294-L298 "fn total_of_a_sub_slice").
 - `iter().map(...).sum()` no crea colecciones intermedias. Los iteradores se ven a fondo en el capítulo 06.
 
 > [!TIP]
@@ -189,7 +189,7 @@ fn main() {
 
 Desde el capítulo 05, `pay` devuelve `Result<PaidBooking, BookingError>` porque el total puede desbordar; el movimiento de `self` es idéntico.
 
-Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L385-L400 "fn pay_keeps_id_and_lines") comparando punteros.
+Un detalle de rendimiento: `lines: self.lines` **mueve** el `Vec` al nuevo struct. El buffer de líneas del montón es exactamente el mismo; lo verifica el test [`pay_keeps_id_and_lines`](../../crates/domain/src/booking.rs#L396-L411 "fn pay_keeps_id_and_lines") comparando punteros.
 
 > [!IMPORTANT]
 > **Transiciones de estado que el compilador hace cumplir.** Consumir `self` convierte un error de lógica («pagar dos veces») en un error de compilación. Es el germen del patrón *typestate*, que exploraremos en el capítulo 03. En Java tendrías que comprobar un campo `estado` en ejecución y lanzar una excepción.

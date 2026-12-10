@@ -6,42 +6,20 @@
 //!     cargo test -p taquilla-booking --test concurrency -- --ignored
 //! ```
 
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
+mod common;
+
+use chrono::TimeDelta;
+use common::{now, session};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use taquilla_booking::expiration::{Released, release_expired};
-use taquilla_booking::{BookingConfig, BookingRequest, BookingStore, Strategy};
-use taquilla_catalog::PgRepository;
-use taquilla_catalog::repository::CatalogRepository;
-use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
-use taquilla_domain::{BookingError, Money, SessionId, ShowId};
+use taquilla_booking::{
+    BookingConfig, BookingRequest, BookingStore, SessionAvailability, Strategy,
+};
+use taquilla_domain::show::ShowKind;
+use taquilla_domain::{BookingError, Money, SessionId};
 use tokio::task::JoinSet;
 use uuid::Uuid;
-
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap()
-}
-
-/// Publishes a show with one general-admission session and returns it.
-async fn session(pool: &PgPool, kind: ShowKind, capacity: u32, price: i64) -> SessionId {
-    let session = SessionId::from(Uuid::new_v4());
-    let show = Show {
-        id: ShowId::from(Uuid::new_v4()),
-        title: "Prueba de carga".into(),
-        kind,
-        city: "Madrid".into(),
-        venue: "Sala de pruebas".into(),
-        description: None,
-        sessions: vec![Session {
-            id: session,
-            starts_at: now() + TimeDelta::days(30),
-            price: Money::from_cents(price),
-            capacity: Capacity::General { capacity },
-        }],
-    };
-    PgRepository::new(pool.clone()).publish(show).await.unwrap();
-    session
-}
 
 async fn sold(pool: &PgPool, session: SessionId) -> i32 {
     sqlx::query_scalar("select sold from sessions where id = $1")
@@ -250,13 +228,17 @@ async fn expired_bookings_give_their_places_back(pool: PgPool) {
     let early = release_expired(&pool, now() + TimeDelta::minutes(5), 100).await;
     assert_eq!(early.unwrap(), Released::default());
 
-    let released = release_expired(&pool, now() + TimeDelta::minutes(11), 100).await;
+    let released = release_expired(&pool, now() + TimeDelta::minutes(11), 100)
+        .await
+        .unwrap();
+    assert_eq!((released.bookings, released.places), (2, 10));
     assert_eq!(
-        released.unwrap(),
-        Released {
-            bookings: 2,
-            places: 10
-        }
+        released.sessions,
+        [SessionAvailability {
+            session,
+            available: 10,
+            capacity: 10
+        }]
     );
     assert_eq!(sold(&pool, session).await, 0);
     let status: Vec<String> = sqlx::query_scalar("select status from bookings")

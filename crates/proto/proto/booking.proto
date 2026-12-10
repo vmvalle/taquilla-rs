@@ -1,0 +1,70 @@
+// Internal contract of the booking service. Only the gateway talks to it.
+//
+// Evolution rules: never reuse or renumber a field, add new fields with new
+// numbers, and keep 0 as "unspecified" in every enum. A client built with an
+// older version of this file keeps working: it ignores the fields it does
+// not know and sees defaults for the ones it does not receive.
+syntax = "proto3";
+
+package taquilla.booking.v1;
+
+service Booking {
+  // Holds places of a session. Idempotent per `idempotency_key`.
+  rpc ReserveTickets(ReserveTicketsRequest) returns (BookingReply);
+  rpc GetBooking(GetBookingRequest) returns (BookingReply);
+  // Cancels a pending or paid booking and gives its places back.
+  rpc CancelBooking(CancelBookingRequest) returns (BookingReply);
+  // Marks a pending booking as paid, if its hold has not ended.
+  rpc ConfirmPayment(ConfirmPaymentRequest) returns (BookingReply);
+  // Free places of a session: the current value, then every change.
+  rpc WatchAvailability(WatchAvailabilityRequest) returns (stream Availability);
+}
+
+message ReserveTicketsRequest {
+  string session_id = 1;
+  uint32 quantity = 2;
+  string idempotency_key = 3;
+}
+
+message GetBookingRequest {
+  string booking_id = 1;
+}
+
+message CancelBookingRequest {
+  string booking_id = 1;
+}
+
+message ConfirmPaymentRequest {
+  string booking_id = 1;
+}
+
+message BookingReply {
+  string id = 1;
+  string session_id = 2;
+  uint32 quantity = 3;
+  BookingState state = 4;
+  int64 total_cents = 5;
+  // Seconds since the Unix epoch.
+  int64 expires_at_unix = 6;
+  // True when an earlier booking with the same idempotency key is returned.
+  bool replayed = 7;
+}
+
+enum BookingState {
+  BOOKING_STATE_UNSPECIFIED = 0;
+  BOOKING_STATE_PENDING = 1;
+  BOOKING_STATE_PAID = 2;
+  BOOKING_STATE_ISSUED = 3;
+  BOOKING_STATE_EXPIRED = 4;
+  BOOKING_STATE_CANCELLED = 5;
+}
+
+message WatchAvailabilityRequest {
+  string session_id = 1;
+}
+
+message Availability {
+  string session_id = 1;
+  uint32 available = 2;
+  uint32 capacity = 3;
+}

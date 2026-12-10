@@ -25,6 +25,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -63,6 +65,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
       - name: Install sqlx-cli
         run: cargo install sqlx-cli --version "~0.9" --no-default-features --features postgres,rustls --locked
       - name: Apply the migrations
@@ -73,8 +77,8 @@ jobs:
           SQLX_OFFLINE: "false"
       - name: Catalog repository against PostgreSQL
         run: cargo test -p taquilla-catalog --test postgres -- --ignored
-      - name: Bookings under concurrency against PostgreSQL
-        run: cargo test -p taquilla-booking --test concurrency -- --ignored
+      - name: Bookings (concurrency and gRPC) against PostgreSQL
+        run: cargo test -p taquilla-booking -- --ignored
 
   # Informative: line coverage of the workspace, shown in the run summary.
   # It does not block merges; `verify` is the required check.
@@ -86,6 +90,8 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Install protoc (gRPC code generation)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq protobuf-compiler
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Coverage summary
         run: |

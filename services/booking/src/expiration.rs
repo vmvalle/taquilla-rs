@@ -10,15 +10,18 @@ use taquilla_domain::clock::Clock;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
-use crate::store::storage;
+use crate::feed::AvailabilityFeed;
+use crate::store::{SessionAvailability, storage};
 
 /// Bookings released by one call to [`release_expired`].
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Released {
     /// Bookings marked as expired.
     pub bookings: u64,
     /// Places returned to their sessions.
     pub places: u64,
+    /// The sessions that got places back, with their new availability.
+    pub sessions: Vec<SessionAvailability>,
 }
 
 /// Marks as expired up to `batch` pending bookings whose hold ended at
@@ -39,7 +42,7 @@ pub async fn release_expired(
     // Data-modifying CTEs: `expired` changes `bookings`, `restored` changes
     // `sessions`, and the final `select` reports. All in one statement, so
     // in one transaction.
-    let row = sqlx::query!(
+    let rows = sqlx::query!(
         r#"with expired as (
                update bookings b
                   set status = 'expired'
@@ -59,29 +62,44 @@ pub async fn release_expired(
                   set sold = s.sold - r.places
                  from released r
                 where s.id = r.session_id
-            returning r.places
+            returning s.id, s.capacity, s.sold, r.places
            )
-           select (select count(*) from expired) as "bookings!",
-                  (select coalesce(sum(places), 0) from restored) as "places!""#,
+           select id as "session!", capacity as "capacity!", sold as "sold!", places as "places!",
+                  (select count(*) from expired) as "bookings!"
+             from restored"#,
         now,
         batch,
     )
-    .fetch_one(pool)
+    .fetch_all(pool)
     .await
     .map_err(storage)?;
-    Ok(Released {
-        bookings: u64::try_from(row.bookings).unwrap_or(0),
-        places: u64::try_from(row.places).unwrap_or(0),
-    })
+
+    let mut released = Released {
+        bookings: rows
+            .first()
+            .map_or(0, |row| u64::try_from(row.bookings).unwrap_or(0)),
+        ..Released::default()
+    };
+    for row in rows {
+        released.places += u64::try_from(row.places).unwrap_or(0);
+        released.sessions.push(SessionAvailability::from_columns(
+            row.session,
+            row.capacity,
+            row.sold,
+        ));
+    }
+    Ok(released)
 }
 
 /// Runs [`release_expired`] every `period` until `token` is cancelled: the
 /// same loop as the payments job of chapter 09, now against the database.
+/// Every session that gets places back is announced on `feed`.
 /// Returns how many bookings it expired.
 pub async fn expiration_loop<C: Clock + ?Sized>(
     pool: PgPool,
     clock: Arc<C>,
     period: Duration,
+    feed: AvailabilityFeed,
     token: CancellationToken,
 ) -> u64 {
     let mut ticker = tokio::time::interval(period);
@@ -94,6 +112,9 @@ pub async fn expiration_loop<C: Clock + ?Sized>(
                     Ok(released) if released.bookings > 0 => {
                         tracing::info!(bookings = released.bookings, places = released.places, "bookings expired");
                         total += released.bookings;
+                        for availability in released.sessions {
+                            feed.publish(availability);
+                        }
                     }
                     // Nothing expired, or the database failed (already logged
                     // by `storage`): try again on the next tick.
