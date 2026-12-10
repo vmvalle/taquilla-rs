@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "services/*", "tools/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+rust-version = "1.90"
+license = "Apache-2.0"
+repository = "https://github.com/vmvalle/taquilla-rs"
+
+# Versions are pinned once here; every crate opts in with `dep.workspace = true`.
+[workspace.dependencies]
+taquilla-domain = { path = "crates/domain" }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+# Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints we consciously relax (see docs/curso/07-modulos-tests.md).
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+
+# Release profile tuned for speed and size (measured in module 17).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Fast, debuggable builds for day-to-day work, with optimized dependencies.
+[profile.dev.package."*"]
+opt-level = 1

@@ -1,0 +1,6 @@
+/target
+/site-dist
+.env
+*.profraw
+flamegraph.svg
+perf.data*

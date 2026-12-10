@@ -1,2 +1,41 @@
 # taquilla-rs
+
 Plataforma de venta de entradas (conciertos, deportes y cine) en Rust: REST con Axum, gRPC con Tonic, arquitectura dirigida por eventos con NATS y Postgres.
+
+Es, ante todo, un **curso práctico de Rust para desarrolladores Java**: cada módulo añade una pieza al sistema y un capítulo que explica los conceptos con enlaces al código exacto.
+
+- 📘 Curso en Markdown: [`docs/curso/`](docs/curso/README.md)
+- 🌐 Web interactiva: <https://vmvalle.github.io/taquilla-rs/> (GitHub Pages)
+- 🗺️ Plan de estudio original: [`docs/plan/`](docs/plan/README.md)
+- 📐 Especificaciones (OpenSpec): [`openspec/`](openspec)
+
+## Arranque rápido
+
+Requisitos: [`rustup`](https://rustup.rs) (el toolchain se instala solo gracias a `rust-toolchain.toml`).
+
+```bash
+cargo run -p taquilla-catalog            # imprime la versión de la plataforma
+cargo test --workspace                   # tests unitarios, de integración y doctests
+cargo fmt --all --check                  # formato
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p course-site -- sync         # actualiza los enlaces del curso al código
+cargo run -p course-site -- build        # genera la web en site-dist/
+```
+
+## Estructura
+
+```
+Cargo.toml            workspace (versiones, lints y perfiles centralizados)
+crates/domain/        tipos y reglas de negocio puras, sin I/O
+services/catalog/     servicio de catálogo
+tools/course-site/    genera la web del curso y verifica sus enlaces
+docs/curso/           capítulos del curso (español)
+docs/plan/            plan de estudio original
+openspec/             especificaciones y un cambio por módulo
+```
+
+## Flujo de trabajo
+
+- **Git Flow**: `master` (producción), `develop` (integración), `feature/mNN-tema` (un módulo del curso por rama), `release/x.y.z`.
+- **OpenSpec 2.x**: cada módulo es un cambio en `openspec/changes/` con propuesta, diseño, especificaciones y tareas; al cerrarlo se archiva y sus especificaciones pasan a `openspec/specs/`.
+- El código (identificadores y comentarios) está en inglés; las explicaciones, en español.
