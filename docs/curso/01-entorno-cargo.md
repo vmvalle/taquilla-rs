@@ -123,7 +123,7 @@ Una **edición** (2015, 2018, 2021, 2024) es un conjunto de reglas de sintaxis q
 
 ## Tu primer código
 
-El dominio expone [`version()`](../../crates/domain/src/lib.rs#L3-L14 "pub const fn version"):
+El dominio expone [`version()`](../../crates/domain/src/lib.rs#L6-L17 "pub const fn version"):
 
 ```rust
 pub const fn version() -> &'static str {
@@ -178,7 +178,7 @@ Observa también `{titulo}`: desde Rust 2021 la macro puede capturar variables p
 
 La función `version` tiene dos tests:
 
-- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L16-L24 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
+- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L24-L32 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
 - Un **doctest**: el bloque de código del comentario `///` se compila y ejecuta como test. La documentación no puede quedarse desfasada sin que `cargo test` falle.
 
 ```compare
@@ -295,4 +295,4 @@ Experimentos recomendados:
 
 ---
 
-Anterior: — · [Índice](README.md) · Siguiente: 02 · Ownership y borrowing
+Anterior: — · [Índice](README.md) · Siguiente: [02 · Ownership y borrowing](02-ownership-borrowing.md)
