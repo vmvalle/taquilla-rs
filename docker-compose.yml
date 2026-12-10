@@ -1,9 +1,9 @@
 # Local infrastructure for development and tests.
 #
-#   docker compose up -d postgres
+#   docker compose up -d postgres nats
 #   cp .env.example .env
 #
-# Module 14 adds NATS and module 16 the services themselves.
+# Module 16 adds the services themselves.
 services:
   postgres:
     image: postgres:17-alpine
@@ -21,5 +21,22 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
+  # The event bus (module 14). `-js` turns on JetStream, which stores the
+  # messages; `-m 8222` serves the monitoring endpoints, /healthz among them.
+  nats:
+    image: nats:2-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8222/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - nats-data:/data
+
 volumes:
   postgres-data:
+  nats-data:

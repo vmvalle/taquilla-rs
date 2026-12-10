@@ -14,6 +14,7 @@ repository = "https://github.com/vmvalle/taquilla-rs"
 taquilla-domain = { path = "crates/domain" }
 taquilla-catalog = { path = "services/catalog" }
 taquilla-proto = { path = "crates/proto" }
+taquilla-events = { path = "crates/events" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # Dates without the system clock: the domain receives "now" as a parameter.
 chrono = { version = "0.4.45", default-features = false, features = ["std", "serde"] }
@@ -41,6 +42,10 @@ tonic-health = "0.14.9"
 tonic-reflection = "0.14.9"
 prost = "0.14.6"
 tokio-stream = { version = "0.1.19", default-features = false }
+# Messaging: NATS JetStream.
+async-nats = "0.53.0"
+futures-util = { version = "0.3.34", default-features = false }
+bytes = "1.12.2"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "ansi"] }
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).

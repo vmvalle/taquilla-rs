@@ -196,6 +196,27 @@ async fn a_failed_publish_leaves_nothing_behind(pool: PgPool) {
     let error = repo.publish(show).await.unwrap_err();
     assert!(matches!(error, RepoError::Database(_)), "{error:?}");
     assert_eq!(repo.find(festival().id).await.unwrap(), None);
+    assert_eq!(outbox_subjects(repo.pool()).await, Vec::<String>::new());
+}
+
+async fn outbox_subjects(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("select subject from outbox order by seq")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// Publishing writes `ShowPublished` to the outbox (chapter 14), once.
+#[sqlx::test(migrator = "taquilla_catalog::repository::MIGRATOR")]
+#[ignore = "needs PostgreSQL"]
+async fn publishing_announces_the_show(pool: PgPool) {
+    let repo = PgRepository::new(pool);
+    repo.publish(festival()).await.unwrap();
+    repo.publish(festival()).await.unwrap_err();
+    assert_eq!(
+        outbox_subjects(repo.pool()).await,
+        ["taquilla.catalog.show_published"]
+    );
 }
 
 /// The safety net of the schema: even a buggy `update` cannot sell more

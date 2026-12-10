@@ -12,6 +12,7 @@ use taquilla_domain::pricing::{
 };
 use taquilla_domain::show::ShowKind;
 use taquilla_domain::{BookingError, BookingId, Money, SessionId, validate_quantity};
+use taquilla_events::{DomainEvent, Envelope, outbox};
 use uuid::Uuid;
 
 use crate::strategy::Strategy;
@@ -31,6 +32,8 @@ pub struct BookingRequest {
     /// Chosen by the client and sent again on every retry of the same
     /// purchase: a request seen twice books once.
     pub idempotency_key: String,
+    /// The `x-correlation-id` of the call, copied into the events it causes.
+    pub correlation_id: Option<String>,
 }
 
 /// A pending booking: the places are held until `expires_at`.
@@ -266,6 +269,16 @@ impl BookingStore {
                 .ok_or_else(|| BookingError::Storage("idempotency key lost".into()));
         }
 
+        // The event is part of the same transaction: if the commit fails,
+        // there is neither a booking nor an event announcing it.
+        let event = DomainEvent::SeatsReserved {
+            booking_id: id,
+            session_id: request.session,
+            quantity,
+            amount_cents: total.cents(),
+            expires_at: Some(expires_at),
+        };
+        announce(&mut tx, event, request.correlation_id.clone(), now).await?;
         tx.commit().await.map_err(storage)?;
         Ok(Reservation {
             id,
@@ -312,12 +325,18 @@ impl BookingStore {
     }
 
     /// Cancels a pending or paid booking and gives its places back, in one
-    /// transaction. The domain decides whether the transition is allowed.
+    /// transaction that also writes the `BookingCancelled` event. The domain
+    /// decides whether the transition is allowed.
     ///
     /// # Errors
     /// [`BookingError::BookingNotFound`], [`BookingError::InvalidTransition`]
     /// or [`BookingError::Storage`].
-    pub async fn cancel(&self, id: BookingId) -> Result<Reservation, BookingError> {
+    pub async fn cancel(
+        &self,
+        id: BookingId,
+        now: DateTime<Utc>,
+        correlation_id: Option<String>,
+    ) -> Result<Reservation, BookingError> {
         let mut tx = self.pool.begin().await.map_err(storage)?;
         let mut booking = locked(&mut tx, id).await?;
         booking
@@ -342,6 +361,8 @@ impl BookingStore {
         .fetch_one(&mut *tx)
         .await
         .map_err(storage)?;
+        let event = DomainEvent::BookingCancelled { booking_id: id };
+        announce(&mut tx, event, correlation_id, now).await?;
         tx.commit().await.map_err(storage)?;
 
         booking.state = BookingState::Cancelled;
@@ -451,6 +472,19 @@ impl BookingStore {
         };
         calculate_total(&self.policies, kind, &request, quantity)
     }
+}
+
+/// Writes `event` to the outbox inside `tx`; the relay publishes it after
+/// the commit.
+async fn announce(
+    tx: &mut PgConnection,
+    event: DomainEvent,
+    correlation_id: Option<String>,
+    now: DateTime<Utc>,
+) -> Result<(), BookingError> {
+    outbox::enqueue(tx, &[Envelope::new(event, correlation_id, now)])
+        .await
+        .map_err(storage)
 }
 
 /// Reads a booking and locks its row until the transaction ends, so that a

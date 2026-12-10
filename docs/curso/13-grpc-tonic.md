@@ -71,7 +71,7 @@ El código generado no sigue las *lints* del *workspace* (le faltan documentaci�
 
 ## El servidor
 
-[`BookingService`](../../services/booking/src/grpc.rs#L22-L28 "pub struct BookingService") implementa el *trait* generado sobre el `BookingStore` del capítulo 12. Así es [`reserve_tickets`](../../services/booking/src/grpc.rs#L64-L84 "async fn reserve_tickets"):
+[`BookingService`](../../services/booking/src/grpc.rs#L22-L28 "pub struct BookingService") implementa el *trait* generado sobre el `BookingStore` del capítulo 12. Así es [`reserve_tickets`](../../services/booking/src/grpc.rs#L64-L86 "async fn reserve_tickets"):
 
 ```rust
 #[tonic::async_trait]
@@ -93,14 +93,14 @@ impl Booking for BookingService {
 ```
 
 - **`#[tonic::async_trait]`.** El *trait* generado devuelve futuros en caja (`Pin<Box<dyn Future + Send>>`), para que el servidor pueda guardar el servicio como objeto *trait*. Es la tercera salida que vimos en el capítulo 11 para `async fn` en *traits*: aquí la eligió el generador de código.
-- **Los mensajes son tipos de transporte**, como los DTO del capítulo 10. Los identificadores llegan como texto y [`parse_id`](../../services/booking/src/grpc.rs#L177-L181 "fn parse_id") los convierte en `SessionId` o `BookingId`. Si el texto no es un UUID, la respuesta es `INVALID_ARGUMENT`.
+- **Los mensajes son tipos de transporte**, como los DTO del capítulo 10. Los identificadores llegan como texto y [`parse_id`](../../services/booking/src/grpc.rs#L193-L197 "fn parse_id") los convierte en `SessionId` o `BookingId`. Si el texto no es un UUID, la respuesta es `INVALID_ARGUMENT`.
 - **El resto ya existía.** Las reglas, la transacción y la idempotencia son del capítulo 12. La capa gRPC solo traduce.
 
-Para servir las cuatro llamadas, el almacén ganó [`get`](../../services/booking/src/store.rs#L287-L312 "pub async fn get"), [`cancel`](../../services/booking/src/store.rs#L314-L354 "pub async fn cancel") y [`confirm_payment`](../../services/booking/src/store.rs#L356-L386 "pub async fn confirm_payment"). Los dos últimos bloquean la fila de la reserva (`for update`), para que un pago y una cancelación de la misma reserva no se crucen, y preguntan al dominio si la transición está permitida con [`BookingStatus::check_transition`](../../crates/domain/src/booking.rs#L144-L159 "pub const fn check_transition"). La tabla de transiciones del capítulo 03 sigue en un solo sitio, aunque el estado viva ahora en PostgreSQL.
+Para servir las cuatro llamadas, el almacén ganó [`get`](../../services/booking/src/store.rs#L300-L325 "pub async fn get"), [`cancel`](../../services/booking/src/store.rs#L327-L375 "pub async fn cancel") y [`confirm_payment`](../../services/booking/src/store.rs#L377-L407 "pub async fn confirm_payment"). Los dos últimos bloquean la fila de la reserva (`for update`), para que un pago y una cancelación de la misma reserva no se crucen, y preguntan al dominio si la transición está permitida con [`BookingStatus::check_transition`](../../crates/domain/src/booking.rs#L144-L159 "pub const fn check_transition"). La tabla de transiciones del capítulo 03 sigue en un solo sitio, aunque el estado viva ahora en PostgreSQL.
 
 ## Errores: dominio → gRPC → HTTP
 
-[`status`](../../services/booking/src/grpc.rs#L148-L175 "pub fn status") traduce cada `BookingError` a un código gRPC, y [`http_status`](../../services/gateway/src/error.rs#L21-L43 "pub const fn http_status") del *gateway* traduce cada código a HTTP:
+[`status`](../../services/booking/src/grpc.rs#L155-L182 "pub fn status") traduce cada `BookingError` a un código gRPC, y [`http_status`](../../services/gateway/src/error.rs#L21-L43 "pub const fn http_status") del *gateway* traduce cada código a HTTP:
 
 | `BookingError` | gRPC | HTTP en el *gateway* |
 |----------------|------|----------------------|
@@ -118,9 +118,9 @@ Para servir las cuatro llamadas, el almacén ganó [`get`](../../services/bookin
 
 ## *Streaming* de disponibilidad
 
-`WatchAvailability` devuelve un *stream*: primero las plazas libres actuales y después cada cambio. El servidor publica los cambios en un [`AvailabilityFeed`](../../services/booking/src/feed.rs#L7-L16 "pub struct AvailabilityFeed"), un canal `tokio::sync::broadcast` en el que cada suscriptor recibe todos los mensajes. Publican la reserva, la cancelación y el [trabajo de expiración](../../services/booking/src/expiration.rs#L94-L130 "pub async fn expiration_loop").
+`WatchAvailability` devuelve un *stream*: primero las plazas libres actuales y después cada cambio. El servidor publica los cambios en un [`AvailabilityFeed`](../../services/booking/src/feed.rs#L7-L16 "pub struct AvailabilityFeed"), un canal `tokio::sync::broadcast` en el que cada suscriptor recibe todos los mensajes. Publican la reserva, la cancelación y el [trabajo de expiración](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop").
 
-[`watch_availability`](../../services/booking/src/grpc.rs#L120-L145 "async fn watch_availability") construye el *stream*:
+[`watch_availability`](../../services/booking/src/grpc.rs#L127-L152 "async fn watch_availability") construye el *stream*:
 
 ```rust
 let changes = BroadcastStream::new(self.feed.subscribe());       // 1. suscribirse
@@ -142,9 +142,9 @@ El tipo del *stream* es [`Pin<Box<dyn Stream<...> + Send>>`](../../services/book
 
 ## Arranque: salud, reflexión y correlación
 
-El [`main`](../../services/booking/src/main.rs#L29-L111 "async fn main()") del servicio registra tres servicios en el mismo puerto:
+El [`main`](../../services/booking/src/main.rs#L31-L119 "async fn main()") del servicio registra tres servicios en el mismo puerto:
 
-- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L113-L135 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
+- **`tonic-health`**: el protocolo estándar `grpc.health.v1`, que entienden los balanceadores y `grpc_health_probe`. Además, [`taquilla-booking --health`](../../services/booking/src/main.rs#L121-L143 "async fn health_check") lo consulta y sale con código 0 o 1, lo que servirá como comprobación de salud del contenedor en el capítulo 16.
 - **`tonic-reflection`**: publica el esquema, así que `grpcurl -plaintext localhost:50051 list` funciona sin tener el `.proto`.
 - **`BookingServer`**: el servicio de reservas.
 
@@ -192,6 +192,8 @@ fn grpc<T>(message: T, headers: &HeaderMap, deadline: Option<Duration>) -> tonic
 - El dominio ganó `BookingError::BookingNotFound` y `BookingStatus::check_transition`, que ahora también usa `Booking` por dentro.
 - `Reservation` lleva el estado (`state`) y, cuando una operación cambia el aforo, la disponibilidad resultante.
 - `release_expired` devuelve también la disponibilidad de cada sesión que recuperó plazas, y `expiration_loop` la publica en el `AvailabilityFeed`.
+
+> **Así evolucionó.** En el [capítulo 14](14-eventos-bus-outbox.md), `BookingRequest` gana `correlation_id`, que `reserve_tickets` copia de los metadatos gRPC, y `cancel` recibe la hora y la correlación. Ambos datos acaban en los eventos que el almacén escribe en el outbox.
 
 ## Pruébalo tú
 
@@ -280,4 +282,4 @@ Experimentos:
 
 ---
 
-Anterior: [12 · Concurrencia y consistencia](12-concurrencia-reservas.md) · [Índice](README.md) · Siguiente: 14 · Eventos y bus de mensajes
+Anterior: [12 · Concurrencia y consistencia](12-concurrencia-reservas.md) · [Índice](README.md) · Siguiente: [14 · Eventos de dominio y bus de mensajes](14-eventos-bus-outbox.md)

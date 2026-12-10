@@ -67,7 +67,7 @@ Tres decisiones de diseño:
 
 [`0002_booking.sql`](../../migrations/0002_booking.sql#L3-L27 "create table bookings .. create index outbox_unpublished_idx") prepara `bookings` (capítulo 12) y la tabla `outbox` (capítulo 14).
 
-El servicio aplica las migraciones pendientes al arrancar. [`MIGRATOR`](../../services/catalog/src/repository/postgres.rs#L21-L24 "pub static MIGRATOR") las **incrusta en el binario** al compilar:
+El servicio aplica las migraciones pendientes al arrancar. [`MIGRATOR`](../../services/catalog/src/repository/postgres.rs#L22-L25 "pub static MIGRATOR") las **incrusta en el binario** al compilar:
 
 ```rust
 pub static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
@@ -138,7 +138,7 @@ Una `async fn` sin ningún `.await` construiría una máquina de estados para na
 
 ## Consultas comprobadas al compilar
 
-[`PgRepository`](../../services/catalog/src/repository/postgres.rs#L26-L31 "pub struct PgRepository") guarda un `PgPool`, que ya lleva un `Arc` dentro: clonar el repositorio comparte el mismo *pool*. Así es [`find`](../../services/catalog/src/repository/postgres.rs#L135-L147 "async fn find"):
+[`PgRepository`](../../services/catalog/src/repository/postgres.rs#L27-L32 "pub struct PgRepository") guarda un `PgPool`, que ya lleva un `Arc` dentro: clonar el repositorio comparte el mismo *pool*. Así es [`find`](../../services/catalog/src/repository/postgres.rs#L136-L148 "async fn find"):
 
 ```rust
 let row = sqlx::query_as!(
@@ -167,7 +167,7 @@ select layout as "layout: Json<Capacity>" ...          -- ": T": léelo como est
 
 ### De fila a dominio
 
-Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L203-L213 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L235-L245 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L247-L267 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
+Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L209-L219 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L241-L251 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L253-L273 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
 
 ```rust
 impl TryFrom<SessionRow> for Session {
@@ -187,7 +187,7 @@ impl TryFrom<SessionRow> for Session {
 
 ### Búsqueda sin N+1
 
-[`search`](../../services/catalog/src/repository/postgres.rs#L84-L133 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L34-L54 "pub fn normalized"), y compara con las columnas `*_key`.
+[`search`](../../services/catalog/src/repository/postgres.rs#L85-L134 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L34-L54 "pub fn normalized"), y compara con las columnas `*_key`.
 
 Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos conexiones del *pool*:
 
@@ -195,11 +195,11 @@ Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos c
 let (total, rows) = tokio::try_join!(count, rows)?;
 ```
 
-Después, [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L46-L80 "async fn with_sessions") carga las sesiones de **todos** los espectáculos de la página con una consulta, `where show_id = any($1)`, y las reparte con un `HashMap` de id a posición. Son tres consultas por página, tenga la página 1 o 100 espectáculos. Con una colección perezosa de JPA serían 1 + N si nadie pone un `JOIN FETCH`.
+Después, [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L47-L81 "async fn with_sessions") carga las sesiones de **todos** los espectáculos de la página con una consulta, `where show_id = any($1)`, y las reparte con un `HashMap` de id a posición. Son tres consultas por página, tenga la página 1 o 100 espectáculos. Con una colección perezosa de JPA serían 1 + N si nadie pone un `JOIN FETCH`.
 
 ## Transacciones
 
-[`publish`](../../services/catalog/src/repository/postgres.rs#L149-L200 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
+[`publish`](../../services/catalog/src/repository/postgres.rs#L150-L206 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
 
 ```rust
 let mut tx = self.pool.begin().await?;
@@ -240,9 +240,9 @@ Antes de abrir la transacción, el repositorio llama a [`validate`](../../crates
 
 ## Arranque
 
-[`main`](../../services/catalog/src/main.rs#L23-L54 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L88-L102 "async fn serve<R"), una por rama.
+[`main`](../../services/catalog/src/main.rs#L26-L68 "async fn main()") elige el almacenamiento por configuración. Con `DATABASE_URL`, abre el *pool*, aplica migraciones, carga la semilla si la base está vacía y sirve sobre PostgreSQL. Sin ella, sirve desde memoria como en el capítulo 10. Son dos tipos distintos, así que hay dos llamadas a la función genérica [`serve`](../../services/catalog/src/main.rs#L102-L116 "async fn serve<R"), una por rama.
 
-[`connect`](../../services/catalog/src/main.rs#L56-L72 "async fn connect") dimensiona el *pool*:
+[`connect`](../../services/catalog/src/main.rs#L70-L86 "async fn connect") dimensiona el *pool*:
 
 ```rust
 PgPoolOptions::new()
@@ -267,9 +267,9 @@ Los tests llevan `#[ignore]` porque necesitan un servidor: `cargo test` funciona
 - [publicar con sesiones y leerlo](../../services/catalog/tests/postgres.rs#L90-L106 "async fn publishes_a_show_with_its_sessions");
 - [buscar por ciudad sin distinguir mayúsculas](../../services/catalog/tests/postgres.rs#L115-L127 "async fn searches_by_city_ignoring_case") y [detalle inexistente](../../services/catalog/tests/postgres.rs#L108-L113 "async fn missing_show_is_none");
 - [**paridad con la memoria**](../../services/catalog/tests/postgres.rs#L129-L161 "async fn finds_the_same_as_the_memory_repository"): varios filtros y páginas deben dar exactamente el mismo resultado con los dos repositorios;
-- [que el *constraint* rechaza la sobreventa](../../services/catalog/tests/postgres.rs#L201-L223 "async fn the_database_refuses_to_oversell");
-- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L188-L199 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L225-L240 "async fn a_corrupt_row_is_reported");
-- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L242-L258 "async fn the_api_runs_on_postgres").
+- [que el *constraint* rechaza la sobreventa](../../services/catalog/tests/postgres.rs#L222-L244 "async fn the_database_refuses_to_oversell");
+- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L188-L200 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L246-L261 "async fn a_corrupt_row_is_reported");
+- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L263-L279 "async fn the_api_runs_on_postgres").
 
 Los 14 tests HTTP del capítulo 10 siguen igual, ahora con `MemoryRepository`: no necesitan base de datos y tardan milisegundos.
 
@@ -283,7 +283,7 @@ cargo sqlx prepare --workspace -- --all-targets
 
 Genera un JSON por consulta en [`.sqlx/`](../../.sqlx), que se sube al repositorio. Con `SQLX_OFFLINE=true`, o sin `DATABASE_URL`, las macros leen esos ficheros en lugar de conectarse. Si cambias una consulta y olvidas repetir `prepare`, no compila.
 
-El [CI](../../.github/workflows/ci.yml#L45-L81 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
+El [CI](../../.github/workflows/ci.yml#L45-L88 "  database:") tiene ahora un trabajo `database` con un PostgreSQL como servicio. Aplica las migraciones, comprueba con `cargo sqlx prepare --check` que `.sqlx/` está al día y lanza los tests ignorados. El trabajo `verify` compila en modo *offline*.
 
 ## Pruébalo tú
 

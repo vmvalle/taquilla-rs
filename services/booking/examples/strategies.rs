@@ -129,6 +129,7 @@ async fn run(pool: &PgPool, strategy: Strategy, sessions: &[SessionId]) -> Outco
                     session,
                     quantity: 1,
                     idempotency_key: format!("{session}-{buyer}"),
+                    correlation_id: None,
                 };
                 let start = Instant::now();
                 let result = store.reserve(&request, Utc::now()).await;

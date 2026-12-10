@@ -63,6 +63,7 @@ async fn stampede(pool: PgPool, strategy: Strategy, quantity: impl Fn(u32) -> u3
             session,
             quantity: quantity(buyer),
             idempotency_key: format!("{session}-buyer-{buyer}"),
+            correlation_id: None,
         };
         buyers.spawn(async move { store.reserve(&request, now()).await });
     }
@@ -124,6 +125,7 @@ async fn the_same_key_books_once(pool: PgPool) {
         session,
         quantity: 2,
         idempotency_key: "purchase-42".into(),
+        correlation_id: None,
     };
 
     let first = store.reserve(&request, now()).await.unwrap();
@@ -145,6 +147,7 @@ async fn concurrent_retries_book_once(pool: PgPool) {
         session,
         quantity: 3,
         idempotency_key: "double-click".into(),
+        correlation_id: None,
     };
 
     let mut retries = JoinSet::new();
@@ -168,6 +171,7 @@ async fn explains_why_a_booking_failed(pool: PgPool) {
             session,
             quantity,
             idempotency_key: format!("{strategy}-{key}"),
+            correlation_id: None,
         };
 
         let error = store
@@ -201,6 +205,7 @@ async fn concerts_get_dearer_as_they_fill_up(pool: PgPool) {
         session,
         quantity,
         idempotency_key: key.into(),
+        correlation_id: None,
     };
 
     let empty = store.reserve(&book(5, "first"), now()).await.unwrap();
@@ -218,6 +223,7 @@ async fn expired_bookings_give_their_places_back(pool: PgPool) {
         session,
         quantity,
         idempotency_key: key.into(),
+        correlation_id: None,
     };
     for key in ["a", "b"] {
         store.reserve(&book(5, key), now()).await.unwrap();

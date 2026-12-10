@@ -70,7 +70,7 @@ pub fn take(&self, n: u32) -> bool {
 
 ## El servicio de reservas
 
-[`services/booking`](../../services/booking/src/lib.rs) es el nuevo servicio. Todavía no tiene API (llega en el capítulo 13); su núcleo es [`BookingStore::reserve`](../../services/booking/src/store.rs#L208-L285 "pub async fn reserve"), que en **una transacción**:
+[`services/booking`](../../services/booking/src/lib.rs) es el nuevo servicio. Todavía no tiene API (llega en el capítulo 13); su núcleo es [`BookingStore::reserve`](../../services/booking/src/store.rs#L211-L298 "pub async fn reserve"), que en **una transacción**:
 
 1. comprueba la cantidad (de 1 a 8, capítulo 04);
 2. toma las plazas con la estrategia configurada;
@@ -95,7 +95,7 @@ sequenceDiagram
 
 Si cualquier paso falla, el `?` sale de la función, `tx` se suelta sin `commit` y la base deshace todo (capítulo 11): nunca quedan plazas tomadas sin reserva.
 
-Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L634-L643 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
+Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/domain/src/error.rs#L19-L69 "pub enum BookingError") con la función [`storage`](../../services/booking/src/store.rs#L668-L677 "pub(crate) fn storage"). Esta anota el detalle en el log y devuelve un mensaje genérico, así que el cliente no ve nombres de tablas. La variante guarda un `String` y no un `sqlx::Error` para que el dominio siga sin depender de la base de datos.
 
 ## Tres estrategias
 
@@ -103,7 +103,7 @@ Los fallos de la base se convierten en [`BookingError::Storage`](../../crates/do
 
 ### A · Actualización condicional
 
-[`take_atomic`](../../services/booking/src/store.rs#L482-L516 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
+[`take_atomic`](../../services/booking/src/store.rs#L516-L550 "async fn take_atomic") comprueba y descuenta en **una sentencia**:
 
 ```sql
 update sessions s
@@ -115,11 +115,11 @@ returning s.capacity, s.sold - $2 as "sold_before!", s.price_cents, sh.kind
 
 ¿Por qué no hay sobreventa sin un bloqueo explícito? PostgreSQL bloquea la fila mientras la actualiza. Una segunda transacción que quiere actualizar la misma fila **espera**. Cuando la primera confirma, la segunda **vuelve a evaluar el `where` contra la fila ya confirmada** (en el nivel de aislamiento por defecto, *read committed*). Si `sold` ya no deja sitio, la fila no cumple la condición y el `update` no afecta a ninguna. Es el mismo «comprobar y actuar en un paso» que `try_update`, hecho por la base.
 
-Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L612-L625 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
+Si no se actualiza ninguna fila, [`why_not`](../../services/booking/src/store.rs#L646-L659 "async fn why_not") distingue con una consulta si la sesión no existe o si no hay plazas, y cuántas quedan.
 
 ### B · Bloqueo pesimista
 
-[`take_pessimistic`](../../services/booking/src/store.rs#L518-L558 "async fn take_pessimistic") bloquea la fila al leerla:
+[`take_pessimistic`](../../services/booking/src/store.rs#L552-L592 "async fn take_pessimistic") bloquea la fila al leerla:
 
 ```sql
 select s.capacity, s.sold, s.price_cents, sh.kind
@@ -132,7 +132,7 @@ Las demás reservas de la sesión esperan en cola hasta el `commit`. Rust puede 
 
 ### C · Bloqueo optimista
 
-[`take_optimistic`](../../services/booking/src/store.rs#L560-L610 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
+[`take_optimistic`](../../services/booking/src/store.rs#L594-L644 "async fn take_optimistic") lee sin bloquear y escribe solo si nadie cambió la fila mientras tanto:
 
 ```sql
 update sessions set sold = sold + $2, version = version + 1
@@ -147,16 +147,16 @@ El ejemplo [`strategies`](../../services/booking/examples/strategies.rs#L43-L71 
 
 ## Idempotencia
 
-Un móvil sin cobertura reenvía la compra, o el usuario pulsa dos veces. Cada [`BookingRequest`](../../services/booking/src/store.rs#L24-L34 "pub struct BookingRequest") lleva una `idempotency_key` que el cliente genera una vez por compra y repite en cada reintento. La columna tiene un índice `unique` (capítulo 11), y `reserve` la usa dos veces:
+Un móvil sin cobertura reenvía la compra, o el usuario pulsa dos veces. Cada [`BookingRequest`](../../services/booking/src/store.rs#L25-L37 "pub struct BookingRequest") lleva una `idempotency_key` que el cliente genera una vez por compra y repite en cada reintento. La columna tiene un índice `unique` (capítulo 11), y `reserve` la usa dos veces:
 
 - **Camino rápido:** si la clave ya existe, devuelve esa reserva con `replayed: true`, sin abrir una transacción.
 - **Dos reintentos a la vez:** los dos pasan el camino rápido. El `insert ... on conflict (idempotency_key) do nothing` del segundo **espera** a que el primero confirme y entonces no inserta nada. El segundo suelta su transacción, lo que devuelve sus plazas, y responde con la reserva del primero.
 
-[`concurrent_retries_book_once`](../../services/booking/tests/concurrency.rs#L137-L158 "async fn concurrent_retries_book_once") lanza 20 reintentos simultáneos de la misma compra: todos reciben el mismo id y solo se descuentan 3 plazas.
+[`concurrent_retries_book_once`](../../services/booking/tests/concurrency.rs#L139-L161 "async fn concurrent_retries_book_once") lanza 20 reintentos simultáneos de la misma compra: todos reciben el mismo id y solo se descuentan 3 plazas.
 
 ## Expiración con `SKIP LOCKED`
 
-Una reserva sin pagar a tiempo debe devolver sus plazas. [`release_expired`](../../services/booking/src/expiration.rs#L27-L92 "pub async fn release_expired") lo hace en **una sentencia** con CTE que modifican datos:
+Una reserva sin pagar a tiempo debe devolver sus plazas. [`release_expired`](../../services/booking/src/expiration.rs#L29-L111 "pub async fn release_expired") lo hace en **una sentencia** con CTE que modifican datos:
 
 ```sql
 with expired as (
@@ -181,14 +181,14 @@ select (select count(*) from expired) as "bookings!",
 - **`limit $2`** procesa por lotes: una pasada nunca bloquea millones de filas.
 - Las CTE con `update` se ejecutan siempre, aunque nadie las lea, y todo ocurre en una transacción.
 
-[`expiration_loop`](../../services/booking/src/expiration.rs#L94-L130 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L29-L111 "async fn main()") del servicio, de momento, solo arranca ese bucle.
+[`expiration_loop`](../../services/booking/src/expiration.rs#L113-L149 "pub async fn expiration_loop") la ejecuta cada 5 segundos con el mismo esquema que el trabajo de pagos del capítulo 09: `interval`, `select!` y un `CancellationToken` para pararlo. El [`main`](../../services/booking/src/main.rs#L31-L119 "async fn main()") del servicio, de momento, solo arranca ese bucle.
 
 > [!NOTE]
-> **Así evolucionó.** En el [capítulo 13](13-grpc-tonic.md) el servicio sirve gRPC, `main` arranca también el servidor, y `expiration_loop` recibe un `AvailabilityFeed` donde anuncia las plazas devueltas. `release_expired` devuelve además la disponibilidad de cada sesión afectada.
+> **Así evolucionó.** En el [capítulo 13](13-grpc-tonic.md) el servicio sirve gRPC, `main` arranca también el servidor, y `expiration_loop` recibe un `AvailabilityFeed` donde anuncia las plazas devueltas. `release_expired` devuelve además la disponibilidad de cada sesión afectada. En el [capítulo 14](14-eventos-bus-outbox.md) abre una transacción explícita, la CTE devuelve los identificadores de las reservas caducadas en lugar de contarlas, y por cada una escribe un evento `BookingExpired` en el outbox.
 
 ## Probar la concurrencia de verdad
 
-[`tests/concurrency.rs`](../../services/booking/tests/concurrency.rs#L1-L7 "//! Bookings against a real PostgreSQL") usa `#[sqlx::test]` como el capítulo 11. El corazón es [`stampede`](../../services/booking/tests/concurrency.rs#L53-L82 "async fn stampede"): 1.000 tareas compran a la vez 100 plazas y el test comprueba que las plazas de las reservas confirmadas coinciden con el contador de la sesión y que nunca pasan de 100.
+[`tests/concurrency.rs`](../../services/booking/tests/concurrency.rs#L1-L7 "//! Bookings against a real PostgreSQL") usa `#[sqlx::test]` como el capítulo 11. El corazón es [`stampede`](../../services/booking/tests/concurrency.rs#L53-L83 "async fn stampede"): 1.000 tareas compran a la vez 100 plazas y el test comprueba que las plazas de las reservas confirmadas coinciden con el contador de la sesión y que nunca pasan de 100.
 
 ```rust
 for buyer in 0..1_000 {
@@ -201,9 +201,9 @@ for buyer in 0..1_000 {
 Dos detalles importan:
 
 - **El *pool* de [`wide`](../../services/booking/tests/concurrency.rs#L32-L41 "async fn wide") tiene 20 conexiones.** Con una sola, todas las transacciones irían en fila y cualquier estrategia, incluso una incorrecta, pasaría el test. Es una de las trampas del plan.
-- **Cada estrategia tiene su test**, con 1 plaza por comprador (se venden exactamente 100) y [con cantidades de 1 a 4](../../services/booking/tests/concurrency.rs#L103-L116 "async fn no_strategy_oversells_with_mixed_quantities"), donde pueden quedar hasta 3 plazas que ninguna petición restante cabe en ellas, pero nunca una de más.
+- **Cada estrategia tiene su test**, con 1 plaza por comprador (se venden exactamente 100) y [con cantidades de 1 a 4](../../services/booking/tests/concurrency.rs#L104-L117 "async fn no_strategy_oversells_with_mixed_quantities"), donde pueden quedar hasta 3 plazas que ninguna petición restante cabe en ellas, pero nunca una de más.
 
-Además: [idempotencia](../../services/booking/tests/concurrency.rs#L118-L135 "async fn the_same_key_books_once"), [errores de sesión inexistente y aforo insuficiente](../../services/booking/tests/concurrency.rs#L160-L191 "async fn explains_why_a_booking_failed"), [precio dinámico según la ocupación](../../services/booking/tests/concurrency.rs#L193-L210 "async fn concerts_get_dearer_as_they_fill_up") y [expiración que devuelve plazas](../../services/booking/tests/concurrency.rs#L212-L253 "async fn expired_bookings_give_their_places_back").
+Además: [idempotencia](../../services/booking/tests/concurrency.rs#L119-L137 "async fn the_same_key_books_once"), [errores de sesión inexistente y aforo insuficiente](../../services/booking/tests/concurrency.rs#L163-L195 "async fn explains_why_a_booking_failed"), [precio dinámico según la ocupación](../../services/booking/tests/concurrency.rs#L197-L215 "async fn concerts_get_dearer_as_they_fill_up") y [expiración que devuelve plazas](../../services/booking/tests/concurrency.rs#L217-L259 "async fn expired_bookings_give_their_places_back").
 
 ## Así evolucionó el modelo
 

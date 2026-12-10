@@ -14,6 +14,7 @@ use sqlx::types::Json;
 use taquilla_domain::catalog::Filter;
 use taquilla_domain::show::{Capacity, Session, Show, ShowKind};
 use taquilla_domain::{Money, PublishError, SessionId, ShowId, validate};
+use taquilla_events::{DomainEvent, Envelope, outbox};
 use uuid::Uuid;
 
 use super::{CatalogRepository, Found, RepoError};
@@ -194,6 +195,11 @@ impl CatalogRepository for PgRepository {
         )
         .execute(&mut *tx)
         .await?;
+
+        // Announced in the same transaction (chapter 14): published to the
+        // bus later by the relay, but only if the show was stored.
+        let event = DomainEvent::ShowPublished { show_id: show.id };
+        outbox::enqueue(&mut tx, &[Envelope::new(event, None, Utc::now())]).await?;
 
         tx.commit().await?;
         Ok(())

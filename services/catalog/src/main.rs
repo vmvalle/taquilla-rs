@@ -5,6 +5,7 @@
 //! cargo run -p taquilla-catalog -- --version    # prints the version
 //! docker compose up -d postgres
 //! DATABASE_URL=postgres://taquilla:taquilla@localhost:5432/taquilla cargo run -p taquilla-catalog
+//! # plus NATS_URL=nats://localhost:4222 to relay the outbox to the bus
 //! CATALOG_ADDR=127.0.0.1:8080 CATALOG_SEED=data/seed.json cargo run -p taquilla-catalog
 //! ```
 
@@ -17,7 +18,9 @@ use taquilla_catalog::repository::MIGRATOR;
 use taquilla_catalog::{AppState, CatalogRepository, MemoryRepository, PgRepository, app};
 use taquilla_domain::catalog::Catalog;
 use taquilla_domain::clock::{Clock, SystemClock};
+use taquilla_events::bus::spawn_relay_from_env;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -38,14 +41,25 @@ async fn main() -> anyhow::Result<()> {
     // Two concrete types, so two calls to the generic `serve`: each branch
     // compiles its own copy of the router.
     if let Ok(url) = std::env::var("DATABASE_URL") {
-        let repo = PgRepository::new(connect(&url).await?);
+        let pool = connect(&url).await?;
+        let token = CancellationToken::new();
+        let relay = spawn_relay_from_env(pool.clone(), token.clone())
+            .await
+            .map_err(|error| anyhow::anyhow!("cannot start the outbox relay: {error}"))?;
+        let repo = PgRepository::new(pool);
         if is_empty(&repo).await? {
             for show in load_seed(&seed).await?.shows() {
                 repo.publish(show.clone()).await?;
             }
             tracing::info!(seed, "empty database seeded");
         }
-        serve(&addr, AppState::new(repo, clock)).await
+        serve(&addr, AppState::new(repo, clock)).await?;
+        // Orderly shutdown: the relay finishes its pass before exiting.
+        token.cancel();
+        if let Some(relay) = relay {
+            relay.await.context("the outbox relay panicked")?;
+        }
+        Ok(())
     } else {
         let catalog = load_seed(&seed).await?;
         tracing::info!(shows = catalog.len(), "no DATABASE_URL: catalog in memory");

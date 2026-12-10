@@ -34,6 +34,11 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Vendidas | `sold` | Columna de `sessions`. |
 | Evento de dominio | `DomainEvent` | Mensaje del bus. |
 | Sobre (del evento) | `Envelope` | Identificador, versión, correlación y datos. |
+| Evento de dominio | `DomainEvent` | `enum` con todo lo que Taquilla anuncia en el bus (capítulo 14). |
+| Bandeja de salida | `outbox` | Tabla donde el evento se guarda en la misma transacción que el cambio. |
+| Repetidor | `relay` | Tarea que copia el outbox al bus y marca lo publicado. |
+| Eventos procesados | `processed_events` | Registro de idempotencia de cada consumidor. |
+| Cola de cartas muertas | `taquilla.dlq.<consumidor>` | Mensajes que no se pudieron procesar, para revisarlos a mano. |
 
 ## Eventos de dominio
 
