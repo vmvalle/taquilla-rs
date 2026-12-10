@@ -40,4 +40,10 @@ insert into sessions (id, show_id, starts_at, layout, capacity, price_cents)
 values ('00000000-0000-4000-8000-00000000a017', '00000000-0000-4000-8000-00000000b017',
         '2027-06-01 20:00:00+00', '{"type": "general", "layout": {"capacity": 1000}}', 1000, 4000);
 
+-- Booking's own copy of every session (in production it arrives with the
+-- `ShowPublished` event; here the seed writes it directly).
+insert into inventory (session_id, kind, capacity, price_cents)
+select s.id, sh.kind, s.capacity, s.price_cents
+from sessions s join shows sh on sh.id = s.show_id;
+
 analyze;

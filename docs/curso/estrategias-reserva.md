@@ -40,7 +40,7 @@ Ninguna estrategia vende de más: las tres venden exactamente las 2.000 plazas. 
 | **B · `select ... for update`** | Hay que leer varios datos, decidir en Rust y escribir, y la contención es moderada. | Hay mucha contención sobre una fila o la transacción hace algo lento con el bloqueo tomado. |
 | **C · Versión optimista** | Los conflictos son raros y no se quiere bloquear al leer (formularios largos, edición). | Hay mucha contención: los reintentos se disparan. Limítalos siempre (`max_retries`). |
 
-En las tres, el *constraint* `sold_within_capacity` es la última red de seguridad: si alguna se implementara mal, PostgreSQL rechazaría la sobreventa.
+En las tres, el *constraint* `inventory_sold_within_capacity` es la última red de seguridad: si alguna se implementara mal, PostgreSQL rechazaría la sobreventa.
 
 ---
 

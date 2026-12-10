@@ -12,4 +12,4 @@ pub mod consumer;
 pub mod event;
 pub mod outbox;
 
-pub use event::{DomainEvent, Envelope, SCHEMA_VERSION};
+pub use event::{DomainEvent, Envelope, PublishedSession, SCHEMA_VERSION};

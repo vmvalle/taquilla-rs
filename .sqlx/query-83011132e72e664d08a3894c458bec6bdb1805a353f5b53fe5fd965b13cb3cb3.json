@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select capacity - sold from sessions where id = $1",
+  "query": "select capacity - sold from inventory where session_id = $1",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "9a7033e7448b0ae29abe3eb4c050b6e4ad9d993087d1929abf1e10c838fc24dd"
+  "hash": "83011132e72e664d08a3894c458bec6bdb1805a353f5b53fe5fd965b13cb3cb3"
 }

@@ -65,6 +65,8 @@ Tres decisiones de diseño:
 - **`sold_within_capacity`.** Es la **red de seguridad**: aunque un fallo del código intente vender de más, la base lo rechaza. En el capítulo 12 la venta concurrente se apoya en ella.
 - **`title_key` y `city_key`.** Copias en minúsculas para buscar sin distinguir mayúsculas. Las calcula Rust con `to_lowercase`, igual que el catálogo en memoria, para no depender de la *collation* de la base (en contenedores suele ser `C`, que solo pasa a minúsculas el ASCII: `CLÁSICO` quedaría `clÁsico`).
 
+> **Así evolucionó.** En la versión 1.2.0 las plazas vendidas dejaron el catálogo. `sold` era una columna de `sessions`, pero quien la escribía era `booking`, y dos servicios no deberían compartir un dato que cambia en cada venta. La migración [`0006_booking_inventory.sql`](../../migrations/0006_booking_inventory.sql#L8-L20 "create table inventory") crea la tabla `inventory` de booking, copia en ella las ventas y quita `sold` de `sessions`. El *constraint* sigue existiendo con otro nombre, `inventory_sold_within_capacity`. La [página de arquitectura](arquitectura.md) explica cómo llegan las sesiones a booking. No se editó la `0001`: las migraciones publicadas no se tocan.
+
 [`0002_booking.sql`](../../migrations/0002_booking.sql#L3-L27 "create table bookings .. create index outbox_unpublished_idx") prepara `bookings` (capítulo 12) y la tabla `outbox` (capítulo 14).
 
 El servicio aplica las migraciones pendientes al arrancar. [`MIGRATOR`](../../services/catalog/src/repository/postgres.rs#L22-L25 "pub static MIGRATOR") las **incrusta en el binario** al compilar:
@@ -167,7 +169,7 @@ select layout as "layout: Json<Capacity>" ...          -- ": T": léelo como est
 
 ### De fila a dominio
 
-Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L209-L219 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L241-L251 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L253-L273 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
+Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L211-L221 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L243-L253 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L255-L275 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
 
 ```rust
 impl TryFrom<SessionRow> for Session {
@@ -199,7 +201,7 @@ Después, [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L4
 
 ## Transacciones
 
-[`publish`](../../services/catalog/src/repository/postgres.rs#L150-L206 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
+[`publish`](../../services/catalog/src/repository/postgres.rs#L150-L208 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
 
 ```rust
 let mut tx = self.pool.begin().await?;
@@ -259,7 +261,7 @@ Cada conexión de PostgreSQL es un proceso del servidor. El tamaño del *pool* d
 ```rust
 #[sqlx::test(migrator = "taquilla_catalog::repository::MIGRATOR")]
 #[ignore = "needs PostgreSQL"]
-async fn the_database_refuses_to_oversell(pool: PgPool) {
+async fn publishes_a_show_with_its_sessions(pool: PgPool) {
 ```
 
 Los tests llevan `#[ignore]` porque necesitan un servidor: `cargo test` funciona sin Docker, y se lanzan a propósito con `-- --ignored`. Cubren:
@@ -267,9 +269,9 @@ Los tests llevan `#[ignore]` porque necesitan un servidor: `cargo test` funciona
 - [publicar con sesiones y leerlo](../../services/catalog/tests/postgres.rs#L90-L106 "async fn publishes_a_show_with_its_sessions");
 - [buscar por ciudad sin distinguir mayúsculas](../../services/catalog/tests/postgres.rs#L115-L127 "async fn searches_by_city_ignoring_case") y [detalle inexistente](../../services/catalog/tests/postgres.rs#L108-L113 "async fn missing_show_is_none");
 - [**paridad con la memoria**](../../services/catalog/tests/postgres.rs#L129-L161 "async fn finds_the_same_as_the_memory_repository"): varios filtros y páginas deben dar exactamente el mismo resultado con los dos repositorios;
-- [que el *constraint* rechaza la sobreventa](../../services/catalog/tests/postgres.rs#L222-L244 "async fn the_database_refuses_to_oversell");
-- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L188-L200 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L246-L261 "async fn a_corrupt_row_is_reported");
-- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L263-L279 "async fn the_api_runs_on_postgres").
+- [que el catálogo anuncia cada espectáculo publicado](../../services/catalog/tests/postgres.rs#L209-L220 "async fn publishing_announces_the_show") (el evento del capítulo 14). El test de que el *constraint* rechaza la sobreventa vive ahora con la tabla, en [booking](../../services/booking/tests/inventory.rs#L138-L159 "async fn the_database_refuses_to_oversell");
+- [que un fallo a mitad de `publish` no deja nada](../../services/catalog/tests/postgres.rs#L188-L200 "async fn a_failed_publish_leaves_nothing_behind") (*rollback*) y [que una fila corrupta se detecta](../../services/catalog/tests/postgres.rs#L222-L237 "async fn a_corrupt_row_is_reported");
+- [la API del capítulo 10 sobre PostgreSQL](../../services/catalog/tests/postgres.rs#L239-L255 "async fn the_api_runs_on_postgres").
 
 Los 14 tests HTTP del capítulo 10 siguen igual, ahora con `MemoryRepository`: no necesitan base de datos y tardan milisegundos.
 
@@ -333,7 +335,7 @@ Experimentos:
 - [ ] Porque no implementa `Debug`
 > Las salidas son los genéricos (lo que usa Taquilla), un `enum` o futuros en caja.
 
-? El código ya comprueba el aforo antes de vender. ¿Para qué sirve el *constraint* `sold_within_capacity`?
+? El código ya comprueba el aforo antes de vender. ¿Para qué sirve un *constraint* como `sold_within_capacity`?
 - [ ] Para nada: es redundante
 - [x] Es la red de seguridad frente a fallos del código, accesos directos a la base y carreras entre procesos
 - [ ] Para que las consultas sean más rápidas

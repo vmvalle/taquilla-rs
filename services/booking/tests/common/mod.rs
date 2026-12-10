@@ -17,7 +17,8 @@ pub fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap()
 }
 
-/// Publishes a show with one general-admission session and returns it.
+/// Publishes a show with one general-admission session, stocks it in
+/// booking's inventory and returns it.
 pub async fn session(pool: &PgPool, kind: ShowKind, capacity: u32, price: i64) -> SessionId {
     let session = SessionId::from(Uuid::new_v4());
     let show = Show {
@@ -34,6 +35,11 @@ pub async fn session(pool: &PgPool, kind: ShowKind, capacity: u32, price: i64) -
             capacity: Capacity::General { capacity },
         }],
     };
+    // The catalog stores the show and announces it; booking stocks the
+    // sessions, as its consumer does when `ShowPublished` arrives.
+    taquilla_booking::inventory::stock_show(pool, &show)
+        .await
+        .unwrap();
     PgRepository::new(pool.clone()).publish(show).await.unwrap();
     session
 }

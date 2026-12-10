@@ -18,7 +18,7 @@ use taquilla_saga_tests::{Saga, Table, notices, rows, session, status, violation
 use uuid::Uuid;
 
 async fn sold(pool: &PgPool, session: SessionId) -> i32 {
-    sqlx::query_scalar("select sold from sessions where id = $1")
+    sqlx::query_scalar("select sold from inventory where session_id = $1")
         .bind(session.as_uuid())
         .fetch_one(pool)
         .await
@@ -54,9 +54,9 @@ async fn a_paid_booking_ends_with_its_tickets(pool: PgPool) {
     let session = session(&pool, 10).await;
     let booking = reserve(&saga, session, 2).await;
 
-    // ShowPublished (the catalog), then the saga: SeatsReserved →
-    // PaymentConfirmed → BookingPaid → TicketIssued.
-    assert_eq!(saga.settle().await, 5);
+    // The catalog's ShowPublished was delivered by `session`; now the saga:
+    // SeatsReserved → PaymentConfirmed → BookingPaid → TicketIssued.
+    assert_eq!(saga.settle().await, 4);
 
     assert_eq!(status(&pool, booking).await, "issued");
     assert_eq!(charge_status(&pool, booking).await, "confirmed");
@@ -190,7 +190,7 @@ async fn an_event_that_overtakes_its_booking_is_retried(pool: PgPool) {
     .execute(&mut *writing)
     .await
     .unwrap();
-    sqlx::query("update sessions set sold = sold + 3 where id = $1")
+    sqlx::query("update inventory set sold = sold + 3 where session_id = $1")
         .bind(session.as_uuid())
         .execute(&mut *writing)
         .await

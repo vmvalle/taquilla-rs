@@ -37,3 +37,10 @@ Cada evento SHALL publicarse en `taquilla.<servicio>.<evento>`, donde el servici
 #### Scenario: Temas de booking
 - **WHEN** se pide el tema de `SeatsReserved`
 - **THEN** es `taquilla.booking.seats_reserved`
+
+### Requirement: Estado en el evento de publicación
+`ShowPublished` SHALL llevar, por cada sesión, su id, el tipo de espectáculo, el aforo y el precio base, para que los consumidores no tengan que leer el catálogo. Un `ShowPublished` sin sesiones MUST seguir leyéndose.
+
+#### Scenario: Evento antiguo
+- **WHEN** se lee un `ShowPublished` con solo `show_id`
+- **THEN** se obtiene con la lista de sesiones vacía

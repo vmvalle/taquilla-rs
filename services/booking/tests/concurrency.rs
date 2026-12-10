@@ -22,7 +22,7 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 async fn sold(pool: &PgPool, session: SessionId) -> i32 {
-    sqlx::query_scalar("select sold from sessions where id = $1")
+    sqlx::query_scalar("select sold from inventory where session_id = $1")
         .bind(session.as_uuid())
         .fetch_one(pool)
         .await

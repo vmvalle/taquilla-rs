@@ -31,7 +31,9 @@ El curso se explica en español y el código está en inglés. Esta tabla relaci
 | Pasarela (pública) | `gateway` | Servicio REST que traduce a gRPC. |
 | Disponibilidad | `Availability` | Plazas libres de una sesión, emitidas en *streaming*. |
 | Cupo | `Quota` | Contador atómico de plazas en memoria (capítulo 12). |
-| Vendidas | `sold` | Columna de `sessions`. |
+| Vendidas | `sold` | Columna de `inventory` (hasta la 1.2.0, de `sessions`). |
+| Inventario | `inventory` | Tabla de booking con el aforo, las plazas vendidas y el precio de cada sesión; se llena con `ShowPublished`. |
+| Sesión publicada | `PublishedSession` | Lo que `ShowPublished` cuenta de cada sesión: aforo, precio y tipo de espectáculo. |
 | Evento de dominio | `DomainEvent` | Mensaje del bus. |
 | Sobre (del evento) | `Envelope` | Identificador, versión, correlación y datos. |
 | Evento de dominio | `DomainEvent` | `enum` con todo lo que Taquilla anuncia en el bus (capítulo 14). |

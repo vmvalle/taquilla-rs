@@ -176,7 +176,7 @@ Ignorar un aviso no es esconderlo: cada excepción va en `deny.toml` con su iden
 
 ## Así evolucionó
 
-- `init_tracing` y `bus::connect_from_env` desaparecen: los sustituyen `telemetry::init` y [`bus::connect_optional`](../../crates/events/src/bus.rs#L115-L132 "pub async fn connect_optional"), que recibe la URL de la configuración en lugar de leer el entorno.
+- `init_tracing` y `bus::connect_from_env` desaparecen: los sustituyen `telemetry::init` y [`bus::connect_optional`](../../crates/events/src/bus.rs#L117-L134 "pub async fn connect_optional"), que recibe la URL de la configuración en lugar de leer el entorno.
 - `consumer::run` separa el procesamiento de cada mensaje en `settle`, para envolverlo en el *span*.
 - `outbox::pending` cuenta lo que falta por publicar, para el *gauge*.
 - `tickets` gana `/health` en su `Router`, y `gateway` deja de esperar solo Ctrl+C: ahora también `SIGTERM`, que es lo que envía `docker stop`.

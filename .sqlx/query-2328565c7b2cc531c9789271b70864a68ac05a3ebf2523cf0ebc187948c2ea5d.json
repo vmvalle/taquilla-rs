@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update inventory set sold = sold + $2, version = version + 1\n              where session_id = $1 and version = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2328565c7b2cc531c9789271b70864a68ac05a3ebf2523cf0ebc187948c2ea5d"
+}
