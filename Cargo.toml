@@ -4,7 +4,7 @@ members = ["crates/*", "services/*", "tools/*", "tests/*"]
 
 [workspace.package]
 edition = "2024"
-version = "1.2.0"
+version = "1.3.0"
 rust-version = "1.95" # AtomicU32::try_update (chapter 12)
 license = "Apache-2.0"
 repository = "https://github.com/vmvalle/taquilla-rs"
