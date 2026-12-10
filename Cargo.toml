@@ -13,6 +13,11 @@ repository = "https://github.com/vmvalle/taquilla-rs"
 [workspace.dependencies]
 taquilla-domain = { path = "crates/domain" }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Dates without the system clock: the domain receives "now" as a parameter.
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+serde_json = "1.0.157"
 
 # Lints shared by every crate (each crate opts in with `[lints] workspace = true`).
 [workspace.lints.rust]

@@ -1,0 +1,247 @@
+//! Domain errors and validations.
+//!
+//! The domain is a library, so its errors are typed enums (`thiserror`):
+//! callers can `match` on the cause and translate it to an HTTP status
+//! (module 10) or a gRPC `Status` (module 13). Binaries use `anyhow`.
+
+use std::num::ParseIntError;
+use std::str::FromStr;
+
+use thiserror::Error;
+
+use crate::booking::InvalidTransition;
+
+/// Maximum number of tickets in a single booking.
+pub const MAX_TICKETS_PER_BOOKING: u32 = 8;
+
+/// Everything that can go wrong when booking tickets.
+///
+/// Each variant is one business cause. The messages are written for the
+/// person reading a log or an API response, without looking at the code.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum BookingError {
+    #[error("session {0} does not exist")]
+    SessionNotFound(u64),
+
+    #[error("not enough capacity: requested {requested}, available {available}")]
+    InsufficientCapacity { requested: u32, available: u32 },
+
+    #[error("the quantity must be between 1 and {max}")]
+    InvalidQuantity { max: u32 },
+
+    /// `#[from]` generates `impl From<InvalidTransition> for BookingError`,
+    /// so `?` converts it automatically. `#[error(transparent)]` reuses the
+    /// inner message.
+    #[error(transparent)]
+    InvalidTransition(#[from] InvalidTransition),
+}
+
+/// Checks that a requested quantity is within the allowed range.
+///
+/// # Errors
+/// [`BookingError::InvalidQuantity`] if it is 0 or above
+/// [`MAX_TICKETS_PER_BOOKING`].
+pub const fn validate_quantity(quantity: u32) -> Result<u32, BookingError> {
+    if quantity == 0 || quantity > MAX_TICKETS_PER_BOOKING {
+        return Err(BookingError::InvalidQuantity {
+            max: MAX_TICKETS_PER_BOOKING,
+        });
+    }
+    Ok(quantity)
+}
+
+/// Reserves `requested` places out of `available` and returns what remains.
+///
+/// ```
+/// use taquilla_domain::error::{reserve, BookingError};
+///
+/// assert_eq!(reserve(10, 3), Ok(7));
+/// assert_eq!(
+///     reserve(2, 5),
+///     Err(BookingError::InsufficientCapacity { requested: 5, available: 2 })
+/// );
+/// ```
+///
+/// # Errors
+/// [`BookingError::InvalidQuantity`] or [`BookingError::InsufficientCapacity`].
+pub fn reserve(available: u32, requested: u32) -> Result<u32, BookingError> {
+    let requested = validate_quantity(requested)?; // `?` returns early on Err
+    available
+        .checked_sub(requested)
+        .ok_or(BookingError::InsufficientCapacity {
+            requested,
+            available,
+        })
+}
+
+/// One line of a booking request as typed by a user: `"floor:2"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineRequest {
+    pub zone: String,
+    pub quantity: u32,
+}
+
+/// Why a `"zone:quantity"` text could not be parsed.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum ParseLineError {
+    #[error("expected `zone:quantity`, got {0:?}")]
+    MissingSeparator(String),
+
+    #[error("the zone name is empty")]
+    EmptyZone,
+
+    /// Keeps the original error as `source()`: the chain is not lost, like
+    /// `getCause()` in Java.
+    #[error("the quantity is not a number")]
+    NotANumber(#[from] ParseIntError),
+
+    #[error(transparent)]
+    OutOfRange(#[from] BookingError),
+}
+
+impl FromStr for LineRequest {
+    type Err = ParseLineError;
+
+    /// Enables `"floor:2".parse::<LineRequest>()`.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let (zone, quantity) = text
+            .split_once(':')
+            .ok_or_else(|| ParseLineError::MissingSeparator(text.to_owned()))?;
+        let zone = zone.trim();
+        if zone.is_empty() {
+            return Err(ParseLineError::EmptyZone);
+        }
+        // Two conversions through `?`: ParseIntError → NotANumber and
+        // BookingError → OutOfRange, both thanks to `#[from]`.
+        let quantity = validate_quantity(quantity.trim().parse()?)?;
+        Ok(Self {
+            zone: zone.to_owned(),
+            quantity,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::*;
+
+    #[test]
+    fn quantity_bounds() {
+        assert_eq!(validate_quantity(1), Ok(1));
+        assert_eq!(validate_quantity(MAX_TICKETS_PER_BOOKING), Ok(8));
+        assert_eq!(
+            validate_quantity(0),
+            Err(BookingError::InvalidQuantity { max: 8 })
+        );
+        assert_eq!(
+            validate_quantity(9),
+            Err(BookingError::InvalidQuantity { max: 8 })
+        );
+    }
+
+    #[test]
+    fn reserve_takes_from_the_available_places() {
+        assert_eq!(reserve(10, 3), Ok(7));
+        assert_eq!(reserve(3, 3), Ok(0));
+    }
+
+    #[test]
+    fn reserve_rejects_more_than_available() {
+        assert!(matches!(
+            reserve(2, 5),
+            Err(BookingError::InsufficientCapacity {
+                requested: 5,
+                available: 2
+            })
+        ));
+    }
+
+    #[test]
+    fn reserve_validates_before_checking_capacity() {
+        assert_eq!(
+            reserve(100, 0),
+            Err(BookingError::InvalidQuantity { max: 8 })
+        );
+    }
+
+    #[test]
+    fn invalid_transition_converts_with_question_mark() {
+        fn pay_expired() -> Result<(), BookingError> {
+            Err(InvalidTransition {
+                from: "Expired",
+                to: "Paid",
+            })?;
+            Ok(())
+        }
+        assert_eq!(
+            pay_expired(),
+            Err(BookingError::InvalidTransition(InvalidTransition {
+                from: "Expired",
+                to: "Paid"
+            }))
+        );
+    }
+
+    #[test]
+    fn messages_are_readable() {
+        assert_eq!(
+            BookingError::SessionNotFound(7).to_string(),
+            "session 7 does not exist"
+        );
+        assert_eq!(
+            BookingError::InsufficientCapacity {
+                requested: 4,
+                available: 1
+            }
+            .to_string(),
+            "not enough capacity: requested 4, available 1"
+        );
+        assert_eq!(
+            BookingError::from(InvalidTransition {
+                from: "Issued",
+                to: "Paid"
+            })
+            .to_string(),
+            "invalid transition from Issued to Paid"
+        );
+    }
+
+    #[test]
+    fn parses_a_valid_line() {
+        assert_eq!(
+            " floor : 2 ".parse::<LineRequest>(),
+            Ok(LineRequest {
+                zone: "floor".into(),
+                quantity: 2
+            })
+        );
+    }
+
+    #[test]
+    fn parse_errors_one_per_variant() {
+        assert_eq!(
+            "floor".parse::<LineRequest>(),
+            Err(ParseLineError::MissingSeparator("floor".into()))
+        );
+        assert_eq!(":2".parse::<LineRequest>(), Err(ParseLineError::EmptyZone));
+        assert!(matches!(
+            "floor:two".parse::<LineRequest>(),
+            Err(ParseLineError::NotANumber(_))
+        ));
+        assert_eq!(
+            "floor:12".parse::<LineRequest>(),
+            Err(ParseLineError::OutOfRange(BookingError::InvalidQuantity {
+                max: 8
+            }))
+        );
+    }
+
+    #[test]
+    fn the_cause_is_kept_as_source() {
+        let err = "floor:x".parse::<LineRequest>().unwrap_err();
+        let source = err.source().expect("NotANumber keeps the ParseIntError");
+        assert_eq!(source.to_string(), "invalid digit found in string");
+    }
+}
