@@ -29,6 +29,7 @@ mod repository;
 // Public modules: cohesive groups of types, used through their path.
 pub mod booking;
 pub mod catalog;
+pub mod clock;
 pub mod pricing;
 pub mod query;
 pub mod show;

@@ -8,7 +8,7 @@ use taquilla_domain::booking::Booking;
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 
-use crate::clock::Clock;
+use taquilla_domain::clock::Clock;
 
 /// Pending bookings shared between the expiration job and whoever adds them.
 ///
@@ -81,7 +81,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::clock::ManualClock;
+    use taquilla_domain::clock::ManualClock;
 
     fn start() -> chrono::DateTime<Utc> {
         Utc.with_ymd_and_hms(2027, 3, 14, 20, 0, 0).unwrap()

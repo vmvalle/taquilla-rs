@@ -147,7 +147,10 @@ loop {
 
 Tres decisiones de diseño:
 
-- **Reloj inyectado.** La hora de negocio viene de un [`Clock`](../../services/payments/src/clock.rs#L8-L12 "pub trait Clock"): [`SystemClock`](../../services/payments/src/clock.rs#L14-L22 "pub struct SystemClock .. impl Clock for SystemClock") en producción y [`ManualClock`](../../services/payments/src/clock.rs#L24-L53 "pub struct ManualClock .. impl Clock for ManualClock") en los tests, que solo avanza cuando se le pide. El test [`the_loop_follows_the_injected_clock_and_stops_on_cancel`](../../services/payments/src/expiration.rs#L119-L147 "async fn the_loop_follows_the_injected_clock_and_stops_on_cancel") separa los dos relojes: el de Tokio decide cuándo se ejecuta el bucle; el de negocio, qué reservas han vencido. El crate de dominio ni siquiera tiene acceso al reloj del sistema: su `chrono` no activa la *feature* `clock`.
+- **Reloj inyectado.** La hora de negocio viene de un [`Clock`](../../crates/domain/src/clock.rs#L12-L16 "pub trait Clock"): [`SystemClock`](../../crates/domain/src/clock.rs#L18-L28 "pub struct SystemClock .. impl Clock for SystemClock") en producción y [`ManualClock`](../../crates/domain/src/clock.rs#L30-L59 "pub struct ManualClock .. impl Clock for ManualClock") en los tests, que solo avanza cuando se le pide. El test [`the_loop_follows_the_injected_clock_and_stops_on_cancel`](../../services/payments/src/expiration.rs#L119-L147 "async fn the_loop_follows_the_injected_clock_and_stops_on_cancel") separa los dos relojes: el de Tokio decide cuándo se ejecuta el bucle; el de negocio, qué reservas han vencido. El crate de dominio ni siquiera tiene acceso al reloj del sistema: su `chrono` no activa la *feature* `clock`.
+
+> [!NOTE]
+> **Así evolucionó.** En el capítulo 10 el servicio de catálogo también necesitó un reloj, y `Clock` se movió de `payments` al dominio. `SystemClock` quedó detrás de una *feature* de Cargo, `system-clock`, que activan los servicios y no el dominio. Los enlaces de arriba ya apuntan a su nueva ubicación.
 - **`std::sync::Mutex`, no `tokio::sync::Mutex`.** El cerrojo protege una pasada rápida en memoria y **nunca** se mantiene durante un `.await`. En ese caso el `Mutex` estándar es más rápido, y es lo que recomienda la propia documentación de Tokio. El asíncrono es para cuando hay que mantener el cerrojo mientras se espera algo.
 - **`MissedTickBehavior::Delay`.** Si una pasada se retrasa, el siguiente tic espera el periodo completo en lugar de disparar una ráfaga para recuperar.
 
@@ -318,4 +321,4 @@ Experimentos:
 
 ---
 
-Anterior: [08 · Lifetimes y estado compartido](08-lifetimes-estado-compartido.md) · [Índice](README.md) · Siguiente: 10 · API REST con Axum
+Anterior: [08 · Lifetimes y estado compartido](08-lifetimes-estado-compartido.md) · [Índice](README.md) · Siguiente: [10 · API REST con Axum](10-api-rest-axum.md)

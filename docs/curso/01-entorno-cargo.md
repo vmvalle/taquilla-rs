@@ -38,7 +38,7 @@ rustup update            # actualiza el toolchain estable
 cargo --version          # cargo 1.100.0 o posterior
 cargo check              # comprueba tipos y préstamos sin generar binario (muy rápido)
 cargo build              # compila en modo debug en target/debug
-cargo run -p taquilla-catalog
+cargo run -p taquilla-catalog -- --version
 cargo test --workspace   # tests unitarios, de integración y de documentación
 cargo fmt && cargo clippy --workspace --all-targets -- -D warnings
 ```
@@ -53,7 +53,7 @@ Un **crate** es la unidad de compilación de Rust. Hay dos tipos:
 - **Biblioteca**: su raíz es `src/lib.rs`. Expone tipos y funciones a otros crates. Taquilla tiene [`crates/domain`](../../crates/domain), que contendrá todo el modelo de negocio sin I/O.
 - **Binario**: su raíz es `src/main.rs` y define `fn main()`. Cada servicio (`services/catalog`, `services/booking`...) será un binario.
 
-El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L8 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L10-L11 "[dependencies]") depende del dominio con `taquilla-domain.workspace = true`, que a su vez apunta por ruta al directorio del crate.
+El [`Cargo.toml` del dominio](../../crates/domain/Cargo.toml#L1-L8 "[package]") declara el nombre del paquete y hereda versión y edición del workspace. El del [catálogo](../../services/catalog/Cargo.toml#L11-L22 "taquilla-domain = {") depende del dominio con `taquilla-domain.workspace = true` (desde el capítulo 10, `taquilla-domain = { workspace = true, features = [...] }` para activar además una *feature*), que a su vez apunta por ruta al directorio del crate.
 
 ```compare
 --- java
@@ -87,8 +87,8 @@ Todos los miembros comparten **un único `Cargo.lock`** y **una única carpeta `
 Tres secciones centralizan decisiones que en Maven repartirías entre el *parent POM* y plugins:
 
 1. [`[workspace.package]`](../../Cargo.toml#L5-L10 "[workspace.package]"): edición, versión, licencia y `rust-version` heredados con `version.workspace = true`.
-2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L28 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
-3. [`[workspace.lints]`](../../Cargo.toml#L30-L34 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L36-L44 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L21-L22 "[lints]").
+2. [`[workspace.dependencies]`](../../Cargo.toml#L12-L32 "[workspace.dependencies]"): cada versión se escribe una sola vez. Es el equivalente de `<dependencyManagement>`.
+3. [`[workspace.lints]`](../../Cargo.toml#L34-L38 "[workspace.lints.rust]") y [sus reglas de Clippy](../../Cargo.toml#L40-L48 "[workspace.lints.clippy]"): prohibimos `unsafe` en todo el proyecto y activamos el grupo `pedantic` de Clippy, más estricto que el habitual. Cada crate lo adopta con [`[lints] workspace = true`](../../crates/domain/Cargo.toml#L26-L27 "[lints]").
 
 > [!IMPORTANT]
 > **`unsafe_code = "forbid"`.** Rust tiene un subconjunto `unsafe` que permite desreferenciar punteros crudos o llamar a C, y en el que el compilador deja de comprobar ciertas garantías de memoria. Java no tiene nada comparable (lo más cercano sería `sun.misc.Unsafe`). Taquilla no lo necesita: todo el proyecto se escribe en Rust *seguro*, y el *lint* lo convierte en error de compilación.
@@ -99,7 +99,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 
 ## Perfiles de compilación
 
-`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L46-L52 "[profile.release]"):
+`cargo build` usa el perfil `dev` (sin optimizar, con información de depuración). `cargo build --release` usa el perfil `release`, que en Taquilla está [ajustado al máximo](../../Cargo.toml#L50-L56 "[profile.release]"):
 
 | Opción | Efecto | Coste |
 |--------|--------|-------|
@@ -109,7 +109,7 @@ Sí, en un repositorio que produce binarios. `Cargo.lock` fija la versión exact
 | `panic = "abort"` | Un pánico termina el proceso sin desenrollar la pila | No se puede capturar un pánico |
 | `strip = true` | Elimina símbolos del binario | Trazas de fallo menos legibles |
 
-Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L54-L56 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
+Además, en `dev` [compilamos las dependencias con `opt-level = 1`](../../Cargo.toml#L58-L60 "[profile.dev.package."): tu código se compila rápido y depurable, pero Tokio, SQLx o serde no son artificialmente lentos en los tests. En el módulo 17 medirás el efecto de cada opción.
 
 > [!IMPORTANT]
 > **No hay JIT ni calentamiento.** En Java, el rendimiento depende de lo que el JIT haya optimizado en ejecución. En Rust, todo se decide al compilar: el binario rinde igual en la primera petición que en la millonésima, y el perfil de compilación es tu principal palanca.
@@ -123,7 +123,7 @@ Una **edición** (2015, 2018, 2021, 2024) es un conjunto de reglas de sintaxis q
 
 ## Tu primer código
 
-El dominio expone [`version()`](../../crates/domain/src/lib.rs#L46-L57 "pub const fn version"):
+El dominio expone [`version()`](../../crates/domain/src/lib.rs#L47-L58 "pub const fn version"):
 
 ```rust
 pub const fn version() -> &'static str {
@@ -138,13 +138,16 @@ Hay cuatro ideas nuevas en tres líneas:
 3. **`const fn`** se puede evaluar **en tiempo de compilación**. Java no tiene nada parecido: sus constantes `static final` se inicializan al cargar la clase.
 4. **`#[must_use]`** hace que el compilador avise si alguien llama a la función y descarta el resultado.
 
-El binario del catálogo la usa en su [`main`](../../services/catalog/src/main.rs#L3-L5 "fn main"):
+El binario del catálogo la usa en su [`main`](../../services/catalog/src/main.rs#L20-L23 "any(|arg| arg =="):
 
 ```rust
 fn main() {
     println!("{}", taquilla_domain::version());
 }
 ```
+
+> [!NOTE]
+> **Así evolucionó.** Desde el capítulo 10 el catálogo es un servidor HTTP y `main` es asíncrona. La versión se imprime con `cargo run -p taquilla-catalog -- --version`; todo lo que va después de `--` son argumentos para el programa, no para Cargo.
 
 > [!IMPORTANT]
 > **`println!` es una macro, no una función.** El `!` lo delata. Una macro genera código en tiempo de compilación: `println!` comprueba que el número de `{}` coincide con los argumentos **al compilar**, algo que `String.format` de Java solo descubre en ejecución. Verás más macros: `vec!`, `format!`, `assert_eq!`, `matches!`...
@@ -178,7 +181,7 @@ Observa también `{titulo}`: desde Rust 2021 la macro puede capturar variables p
 
 La función `version` tiene dos tests:
 
-- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L68-L76 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
+- Un **test unitario** en un [módulo `tests`](../../crates/domain/src/lib.rs#L69-L77 "mod tests") marcado con `#[cfg(test)]`, que solo se compila al ejecutar `cargo test`. Vive en el mismo fichero que el código (no hay carpeta `src/test` separada) y puede ver elementos privados.
 - Un **doctest**: el bloque de código del comentario `///` se compila y ejecuta como test. La documentación no puede quedarse desfasada sin que `cargo test` falle.
 
 ```compare
@@ -223,7 +226,7 @@ Vuelve a mirarlo tras el capítulo 06 (iteradores) y el 08 (*lifetimes*): `Event
 ```bash
 git clone https://github.com/vmvalle/taquilla-rs && cd taquilla-rs
 git switch feature/m01-workspace         # o develop, cuando esté integrado
-cargo run -p taquilla-catalog            # imprime: taquilla 0.1
+cargo run -p taquilla-catalog -- --version   # imprime: taquilla 0.1
 cargo test --workspace                   # incluye el doctest de version()
 cargo doc -p taquilla-domain --open      # la documentación de tu crate
 cargo run -p course-site -- build        # genera la web en site-dist/
@@ -272,7 +275,7 @@ Experimentos recomendados:
 
 ## Autoevaluación
 
-- [ ] `cargo run -p taquilla-catalog` imprime `taquilla 0.1`.
+- [ ] `cargo run -p taquilla-catalog -- --version` imprime `taquilla 0.1`.
 - [ ] `cargo fmt --check` y `cargo clippy --workspace --all-targets -- -D warnings` pasan sin avisos.
 - [ ] Sé explicar la diferencia entre `cargo check` y `cargo build`.
 - [ ] Sé por qué `Cargo.lock` se versiona en un repositorio de binarios y qué pasa si se ignora.

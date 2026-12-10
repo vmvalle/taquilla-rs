@@ -99,7 +99,7 @@ Ejemplos de cada nivel en Taquilla:
 
 ## Una API pública pequeña: la fachada
 
-[`lib.rs`](../../crates/domain/src/lib.rs#L23-L44 "// Private modules .. pub use repository::") decide qué ve quien usa el crate:
+[`lib.rs`](../../crates/domain/src/lib.rs#L23-L45 "// Private modules .. pub use repository::") decide qué ve quien usa el crate:
 
 ```rust
 mod error;      // privados: solo se ve lo que se reexporta
@@ -206,7 +206,7 @@ cargo test -p taquilla-domain -- --nocapture   # muestra los println! de los tes
 
 ## Clippy y lints
 
-Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L30-L44 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
+Los lints se configuran una vez para todo el workspace en [`[workspace.lints]`](../../Cargo.toml#L34-L48 "[workspace.lints.rust] .. must_use_candidate"), y cada crate los hereda con `[lints] workspace = true`:
 
 - `unsafe_code = "forbid"`: el dominio no necesita `unsafe`, y `forbid` impide que nadie lo reactive localmente.
 - Clippy `all` y `pedantic` como avisos, que la CI convierte en errores.

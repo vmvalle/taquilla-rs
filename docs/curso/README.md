@@ -45,6 +45,7 @@ Regla de oro: **lee lo mínimo, escribe código pronto.** El compilador de Rust 
 | 07 | [Módulos, tests y documentación](07-modulos-tests.md) | módulos, visibilidad, doctests, tests de integración, Clippy, CI | fachada de `taquilla-domain`, `booking_flow` |
 | 08 | [Lifetimes y estado compartido](08-lifetimes-estado-compartido.md) | lifetimes, `Cow`, `Rc`/`Arc`, `RefCell`, `Mutex`/`RwLock`, hilos | `Query<'a>`, `SharedCatalog` |
 | 09 | [Async con Tokio](09-async-tokio.md) | futures, tareas, canales, semáforos, `select!`, cancelación, tiempo virtual | servicio `payments`: cola de cobros y expiración |
+| 10 | [API REST con Axum](10-api-rest-axum.md) | rutas, extractores, `IntoResponse`, capas de Tower, tests con `oneshot`, *features* | servicio `catalog` |
 
 Anexos: [Glosario español ↔ código](glosario.md) · [Errores de ownership provocados](errores-ownership.md) · [Errores de lifetimes y estado compartido](errores-lifetimes.md).
 
