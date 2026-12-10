@@ -2,11 +2,16 @@
 
 Cada módulo del curso es una rama `feature/mNN-*` con su cambio de OpenSpec, mergeada en `develop`. Las etiquetas `mNN` marcan el estado del repositorio al terminar cada módulo.
 
-## 1.4.0 · 10 de diciembre de 2026
+## Sin publicar
 
 | Cambio | PR | Qué cambia |
 |--------|----|-----------|
 | Guías de operación | #33 | Carpeta `docs/guia` con seis guías comprobadas comando a comando: puesta en marcha desde cero, arrancar los servicios, ejecutar las pruebas, pruebas de carga (apertura de venta con la saga completa), monitorización y rendimiento (logs, Prometheus, Jaeger, NATS, PostgreSQL, *flamegraphs*) y referencia rápida. El README pasa a ser un mapa. La web publica las guías en un grupo propio y `opening.py` acepta `--session` |
+
+## 1.4.0 · 10 de diciembre de 2026
+
+| Cambio | PR | Qué cambia |
+|--------|----|-----------|
 | Revisión de rendimiento | #30 | El listado del catálogo devuelve resúmenes calculados por la base (`ShowSummary`): de 2.360 a 4.240 peticiones/s. `payments` cobra hasta 8 reservas a la vez (`Handler::concurrency`, `PAYMENTS_CONCURRENCY`): 200 cobros en 6,5 s en lugar de 47 s. El *outbox* serializa sin `serde_json::Value`. Informe de rendimiento, retrospectiva y capítulos 11, 14, 15 y 17 actualizados |
 
 ## 1.3.0 · 10 de diciembre de 2026
