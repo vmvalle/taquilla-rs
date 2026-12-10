@@ -100,7 +100,7 @@ El anexo [La saga paso a paso](saga.md) dibuja el camino feliz y cada compensaci
 
 Cada servicio es un binario con su consumidor duradero, su registro en `processed_events` y sus tablas, creadas en [`0005_saga.sql`](../../migrations/0005_saga.sql#L7-L15 "create table charges"). Todos comparten una base de datos para simplificar el curso, pero cada uno toca solo lo suyo. En producción cada uno tendría la suya, y los eventos serían lo único que los une.
 
-El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L150-L172 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L48-L89 "async fn main()") cabe en una pantalla:
+El arranque común (logs, conexión a PostgreSQL con migraciones, Ctrl+C y SIGTERM) está en el crate nuevo [`taquilla-service`](../../crates/service/src/lib.rs). [`bus::spawn_consumer`](../../crates/events/src/bus.rs#L150-L172 "pub async fn spawn_consumer") crea el consumidor duradero y lanza el bucle del capítulo 14. El [`main` de `payments`](../../services/payments/src/main.rs#L56-L98 "async fn main()") cabe en una pantalla:
 
 ```rust
 let pool = connect_postgres(&require_env("DATABASE_URL")?).await?;
@@ -116,7 +116,7 @@ relay.await?;
 
 ### `payments`: cobrar una vez
 
-[`PaymentsHandler`](../../services/payments/src/saga.rs#L43-L48 "pub struct PaymentsHandler") es genérico sobre la pasarela del capítulo 09 (`G: PaymentGateway`), así que los tests usan una pasarela con guion. [`charge`](../../services/payments/src/saga.rs#L68-L113 "async fn charge") tiene **dos capas de idempotencia**:
+[`PaymentsHandler`](../../services/payments/src/saga.rs#L43-L49 "pub struct PaymentsHandler") es genérico sobre la pasarela del capítulo 09 (`G: PaymentGateway`), así que los tests usan una pasarela con guion. [`charge`](../../services/payments/src/saga.rs#L83-L128 "async fn charge") tiene **dos capas de idempotencia**:
 
 1. **Por evento**, la de `process` del capítulo 14: el mismo `SeatsReserved` dos veces se aplica una.
 2. **Por reserva**: la fila de `charges` tiene la reserva como clave primaria y se inserta **antes** de llamar a la pasarela, con `on conflict do nothing`. Un `SeatsReserved` republicado con otro identificador (por ejemplo, fuera de la ventana de deduplicación de JetStream) no inserta nada y no cobra.
@@ -136,7 +136,9 @@ match charge_with_timeout(&self.gateway, booking_id, amount, self.timeout).await
 
 Si la pasarela no contesta, el error deshace la transacción (también la fila) y el mensaje se reintentará. Si en realidad sí cobró, se cobraría dos veces. Una pasarela de verdad lo evita porque recibe una clave de idempotencia, que aquí sería el identificador de la reserva. La llamada a la pasarela ocurre **dentro** de la transacción: mantiene la fila bloqueada mientras dura, y así otra entrega simultánea del mismo evento espera en el `insert` en vez de cobrar en paralelo.
 
-[`refund`](../../services/payments/src/saga.rs#L115-L140 "async fn refund") devuelve el dinero con un `update ... where status = 'confirmed' returning amount_cents`. Un cobro rechazado, uno ya devuelto o uno que nunca existió no coinciden, así que pedirlo dos veces devuelve una.
+Cada cobro pasa casi todo su tiempo esperando a la pasarela, así que `payments` atiende varios eventos a la vez: [`with_concurrency`](../../services/payments/src/saga.rs#L71-L81 "pub fn with_concurrency") fija el límite del capítulo 14 con `PAYMENTS_CONCURRENCY` (8 por defecto, por debajo de las 10 conexiones del *pool*, porque cada cobro en curso ocupa una). De uno en uno, 200 reservas tardaban 47 s en cobrarse; de ocho en ocho, 6,5 s. Es seguro porque cada reserva tiene su fila en `charges`; y si una devolución adelanta a su cobro, no encuentra nada que devolver, y `booking` la vuelve a pedir cuando el `PaymentConfirmed` tardío llega a una reserva ya cancelada.
+
+[`refund`](../../services/payments/src/saga.rs#L130-L155 "async fn refund") devuelve el dinero con un `update ... where status = 'confirmed' returning amount_cents`. Un cobro rechazado, uno ya devuelto o uno que nunca existió no coinciden, así que pedirlo dos veces devuelve una.
 
 ### `booking`: decidir y compensar
 
@@ -224,7 +226,7 @@ Si dos puertas leen la misma entrada a la vez, PostgreSQL bloquea la fila durant
 Los fallos interesantes de un sistema distribuido (duplicados, desorden, caídas) son difíciles de provocar con el bus real. El crate [`taquilla-saga-tests`](../../tests/saga/src/lib.rs) monta los cuatro consumidores sobre una base y un **bus en proceso** que controla el test: [`Saga::settle`](../../tests/saga/src/lib.rs#L254-L282 "pub async fn settle") publica el outbox en un `Vec` y entrega cada evento a quien lo escucha, hasta que no queda nada.
 
 > [!IMPORTANT]
-> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L21-L30 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L214-L252 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
+> **Por qué no hay un `Vec<Box<dyn Handler>>`.** [`Handler::handle`](../../crates/events/src/consumer.rs#L21-L42 "pub trait Handler") devuelve `impl Future`, y cada implementación devuelve un tipo de futuro distinto que solo conoce el compilador. Un `dyn Handler` necesitaría saber su tamaño y su tabla de métodos sin conocer el tipo concreto, así que el *trait* no es *dyn-compatible*. [`Saga::deliver`](../../tests/saga/src/lib.rs#L214-L252 "pub async fn deliver") llama a cada consumidor por su nombre; con muchos consumidores, la salida sería un *trait* auxiliar que devuelva `Pin<Box<dyn Future + Send + '_>>`, que es lo que hace `#[async_trait]`. En Java la pregunta no existe: todo objeto vive en el *heap* y toda llamada a una interfaz es dinámica.
 
 Las pruebas de [`tests/saga.rs`](../../tests/saga/tests/saga.rs):
 

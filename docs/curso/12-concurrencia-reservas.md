@@ -295,7 +295,7 @@ Además: [idempotencia](../../services/booking/tests/concurrency.rs#L119-L137 "a
 - La columna llega con una migración nueva, [`0003_session_price.sql`](../../migrations/0003_session_price.sql#L5-L6 "alter table sessions"). No se edita la `0001`, porque las bases que ya la aplicaron no volverían a ejecutarla.
 - `BookingError` gana la variante `Storage`.
 
-> **Así evolucionó.** Hasta la versión 1.2.0 las plazas vendidas eran la columna `sold` de `sessions`, una tabla del catálogo, y las consultas unían `sessions` con `shows` para saber el tipo de espectáculo. Funcionaba, pero dos servicios escribían en la misma tabla. Ahora booking tiene su propia tabla `inventory` ([`0006_booking_inventory.sql`](../../migrations/0006_booking_inventory.sql#L8-L20 "create table inventory")), y las filas llegan con el evento `ShowPublished` del catálogo ([`inventory::stock`](../../services/booking/src/inventory.rs#L15-L59 "pub async fn stock"), capítulo 14). Los bloques de este capítulo ya muestran la versión con `inventory`; las tres estrategias no cambiaron.
+> **Así evolucionó.** Hasta la versión 1.2.0 las plazas vendidas eran la columna `sold` de `sessions`, una tabla del catálogo, y las consultas unían `sessions` con `shows` para saber el tipo de espectáculo. Funcionaba, pero dos servicios escribían en la misma tabla. Ahora booking tiene su propia tabla `inventory` ([`0006_booking_inventory.sql`](../../migrations/0006_booking_inventory.sql#L8-L20 "create table inventory")), y las filas llegan con el evento `ShowPublished` del catálogo ([`inventory::stock`](../../services/booking/src/inventory.rs#L15-L60 "pub async fn stock"), capítulo 14). Los bloques de este capítulo ya muestran la versión con `inventory`; las tres estrategias no cambiaron.
 
 ## Pruébalo tú
 

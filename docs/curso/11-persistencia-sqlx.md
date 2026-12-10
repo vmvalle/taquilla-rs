@@ -168,7 +168,7 @@ La ruta es relativa al `Cargo.toml` del crate. Las migraciones aplicadas quedan 
 
 ## Un repositorio asíncrono
 
-En el capítulo 10, los *handlers* leían un `Arc<RwLock<Catalog>>`. Ahora el catálogo puede estar en memoria o en PostgreSQL, y los *handlers* no deben saber dónde. Para eso existe [`CatalogRepository`](../../services/catalog/src/repository.rs#L50-L73 "pub trait CatalogRepository"):
+En el capítulo 10, los *handlers* leían un `Arc<RwLock<Catalog>>`. Ahora el catálogo puede estar en memoria o en PostgreSQL, y los *handlers* no deben saber dónde. Para eso existe [`CatalogRepository`](../../services/catalog/src/repository.rs#L92-L115 "pub trait CatalogRepository"):
 
 ```rust
 pub trait CatalogRepository: Clone + Send + Sync + 'static {
@@ -229,7 +229,7 @@ Una `async fn` sin ningún `.await` construiría una máquina de estados para na
 
 ## Consultas comprobadas al compilar
 
-[`PgRepository`](../../services/catalog/src/repository/postgres.rs#L27-L32 "pub struct PgRepository") guarda un `PgPool`, que ya lleva un `Arc` dentro: clonar el repositorio comparte el mismo *pool*. Así es [`find`](../../services/catalog/src/repository/postgres.rs#L136-L148 "async fn find"):
+[`PgRepository`](../../services/catalog/src/repository/postgres.rs#L27-L32 "pub struct PgRepository") guarda un `PgPool`, que ya lleva un `Arc` dentro: clonar el repositorio comparte el mismo *pool*. Así es [`find`](../../services/catalog/src/repository/postgres.rs#L149-L161 "async fn find"):
 
 ```rust
 let row = sqlx::query_as!(
@@ -258,7 +258,7 @@ select layout as "layout: Json<Capacity>" ...          -- ": T": léelo como est
 
 ### De fila a dominio
 
-Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L211-L221 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L243-L253 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L255-L275 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
+Las filas no se convierten directamente en tipos del dominio. Primero llegan a structs que son una copia exacta de la tabla ([`ShowRow`](../../services/catalog/src/repository/postgres.rs#L224-L234 "struct ShowRow"), [`SessionRow`](../../services/catalog/src/repository/postgres.rs#L290-L300 "struct SessionRow")), y después [`TryFrom`](../../services/catalog/src/repository/postgres.rs#L302-L322 "impl TryFrom<SessionRow> for Session") comprueba lo que SQL no expresa:
 
 ```rust
 impl TryFrom<SessionRow> for Session {
@@ -280,7 +280,7 @@ impl TryFrom<SessionRow> for Session {
 
 «N+1» es el nombre de un problema clásico de los ORM: una consulta trae N espectáculos y después se lanza otra por cada uno para traer sus sesiones. Son N+1 viajes a la base donde bastaban dos.
 
-[`search`](../../services/catalog/src/repository/postgres.rs#L85-L134 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L35-L55 "pub fn normalized"), y compara con las columnas `*_key`.
+[`search`](../../services/catalog/src/repository/postgres.rs#L85-L147 "async fn search") resuelve todos los filtros con una sola sentencia: `($1::text is null or kind = $1)` hace que un criterio ausente lo acepte todo. Aplica la misma normalización que el catálogo en memoria, [`Filter::normalized`](../../crates/domain/src/catalog.rs#L35-L55 "pub fn normalized"), y compara con las columnas `*_key`.
 
 Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos conexiones del *pool*:
 
@@ -288,11 +288,15 @@ Necesita dos consultas, el total y la página, y las lanza **a la vez** en dos c
 let (total, rows) = tokio::try_join!(count, rows)?;
 ```
 
-Después, [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L47-L81 "async fn with_sessions") carga las sesiones de **todos** los espectáculos de la página con una consulta, `where show_id = any($1)`, y las reparte con un `HashMap` de id a posición. Son tres consultas por página, tenga la página 1 o 100 espectáculos. Con una colección perezosa de JPA serían 1 + N si nadie pone un `JOIN FETCH`.
+Las filas de la página no son espectáculos completos, sino un [`ShowSummary`](../../services/catalog/src/repository.rs#L21-L45 "pub struct ShowSummary"): los campos del espectáculo, cuántas sesiones tiene y cuándo empieza la primera, que es todo lo que enseña un listado. Lo calcula la misma consulta con un `cross join lateral`, que ejecuta el `count(*)` y el `min(starts_at)` una vez por espectáculo de la página, sobre el índice de `sessions`. Son dos consultas por página, tenga 1 o 100 espectáculos, y ninguna lee el aforo de las sesiones.
+
+El detalle sí necesita las sesiones enteras. [`with_sessions`](../../services/catalog/src/repository/postgres.rs#L47-L81 "async fn with_sessions") las carga con una consulta, `where show_id = any($1)`, y las reparte con un `HashMap` de id a posición: sirve igual para un espectáculo que para cien. Con una colección perezosa de JPA serían 1 + N consultas si nadie pone un `JOIN FETCH`.
+
+> Hasta la versión 1.3.0 el listado también pasaba por `with_sessions` y eran tres consultas. El [capítulo 17](17-rendimiento-cierre.md#dos-arreglos-después-de-medir) cuenta qué se midió para cambiarlo.
 
 ## Transacciones
 
-[`publish`](../../services/catalog/src/repository/postgres.rs#L150-L208 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
+[`publish`](../../services/catalog/src/repository/postgres.rs#L163-L221 "async fn publish(&self, show: Show)") inserta el espectáculo y sus sesiones **todo o nada**:
 
 ```rust
 let mut tx = self.pool.begin().await?;
@@ -332,7 +336,7 @@ Antes de abrir la transacción, el repositorio llama a [`validate`](../../crates
 
 ## Errores
 
-[`RepoError`](../../services/catalog/src/repository.rs#L29-L48 "pub enum RepoError") distingue lo que es culpa del cliente de lo que no, y [su conversión a `ApiError`](../../services/catalog/src/error.rs#L88-L98 "impl From<RepoError> for ApiError") decide el código HTTP:
+[`RepoError`](../../services/catalog/src/repository.rs#L71-L90 "pub enum RepoError") distingue lo que es culpa del cliente de lo que no, y [su conversión a `ApiError`](../../services/catalog/src/error.rs#L88-L98 "impl From<RepoError> for ApiError") decide el código HTTP:
 
 | `RepoError` | HTTP |
 |-------------|------|

@@ -27,6 +27,18 @@ pub trait Handler: Send + Sync {
         tx: &mut PgConnection,
         envelope: &Envelope<DomainEvent>,
     ) -> impl Future<Output = Result<(), HandlerError>> + Send;
+
+    /// How many events [`run`] may handle at the same time. One by default:
+    /// events are then applied in the order they arrive.
+    ///
+    /// A handler that waits on something slow (payments calls an external
+    /// gateway) raises it, and gives up that order: two events of the same
+    /// booking may then be applied in either order, so its effects must not
+    /// depend on it. Each event in progress holds a database connection, so
+    /// keep it below the size of the pool.
+    fn concurrency(&self) -> usize {
+        1
+    }
 }
 
 /// What [`process`] did with an event.
@@ -166,6 +178,15 @@ impl RetryPolicy {
 /// A message that keeps failing never blocks the others: it waits for its
 /// redelivery while the next ones are processed.
 ///
+/// Up to [`Handler::concurrency`] messages are handled at once. They are
+/// **concurrent, not parallel**: `for_each_concurrent` polls all their
+/// futures from this one task, so while one waits for the database or for a
+/// payment, another makes progress. Nothing is spawned, which is why the
+/// futures can borrow `pool` and `handler`.
+///
+/// When `token` is cancelled no new message is taken, and the ones in
+/// progress finish before this returns.
+///
 /// # Errors
 /// If the message stream cannot be opened.
 pub async fn run<H: Handler>(
@@ -177,43 +198,52 @@ pub async fn run<H: Handler>(
     policy: RetryPolicy,
     token: CancellationToken,
 ) -> Result<(), async_nats::Error> {
-    let mut messages = consumer.messages().await?;
-    loop {
-        let message = tokio::select! {
-            next = messages.next() => match next {
-                Some(Ok(message)) => message,
-                Some(Err(error)) => {
+    let messages = consumer.messages().await?;
+    messages
+        .take_until(token.cancelled())
+        .for_each_concurrent(handler.concurrency().max(1), |next| async move {
+            match next {
+                Ok(message) => receive(js, &message, name, pool, handler, policy).await,
+                Err(error) => {
                     tracing::warn!(%error, consumer = name, "cannot receive a message");
-                    continue;
                 }
-                None => break,
-            },
-            () = token.cancelled() => break,
-        };
-        let parsed = serde_json::from_slice::<Envelope<DomainEvent>>(&message.payload);
-        // Everything logged while this message is handled, here and in the
-        // handler, carries these fields: the correlation id of the original
-        // HTTP request travels inside the envelope and is restored here.
-        let (event_id, correlation_id) = parsed.as_ref().map_or_else(
-            |_| ("-".to_owned(), "-".to_owned()),
-            |envelope| {
-                let correlation_id = envelope.correlation_id.as_deref().unwrap_or("-");
-                (envelope.id.to_string(), correlation_id.to_owned())
-            },
-        );
-        let span = tracing::info_span!(
-            "event",
-            consumer = name,
-            subject = %message.subject,
-            event_id,
-            correlation_id,
-        );
-        settle(js, &message, parsed, name, pool, handler, policy)
-            .instrument(span)
-            .await;
-    }
+            }
+        })
+        .await;
     tracing::info!(consumer = name, "consumer stopped");
     Ok(())
+}
+
+/// Reads one message and settles it inside a span that names the event.
+async fn receive<H: Handler>(
+    js: &jetstream::Context,
+    message: &jetstream::Message,
+    name: &str,
+    pool: &PgPool,
+    handler: &H,
+    policy: RetryPolicy,
+) {
+    let parsed = serde_json::from_slice::<Envelope<DomainEvent>>(&message.payload);
+    // Everything logged while this message is handled, here and in the
+    // handler, carries these fields: the correlation id of the original
+    // HTTP request travels inside the envelope and is restored here.
+    // `display` borrows the values: a span that no subscriber records
+    // costs no `String`.
+    let envelope = parsed.as_ref().ok();
+    let event_id = envelope.map(|envelope| tracing::field::display(envelope.id));
+    let correlation_id = envelope
+        .and_then(|envelope| envelope.correlation_id.as_deref())
+        .unwrap_or("-");
+    let span = tracing::info_span!(
+        "event",
+        consumer = name,
+        subject = %message.subject,
+        event_id,
+        correlation_id,
+    );
+    settle(js, message, parsed, name, pool, handler, policy)
+        .instrument(span)
+        .await;
 }
 
 /// Processes one message and answers `JetStream`: `ack`, `nak` or `term`.
